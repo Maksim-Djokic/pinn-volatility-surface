@@ -1,0 +1,7 @@
+{
+  "input_vol": 0.2,
+  "grid": "50 x 50, T 0.1-1.0, m 0.8-1.2, float64",
+  "max_abs_error": 5.190292640122607e-15,
+  "nan_nodes": 0,
+  "passed": true
+}

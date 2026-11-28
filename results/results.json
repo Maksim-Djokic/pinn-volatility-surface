@@ -1,77 +1,156 @@
 {
-  "shipped": {
-    "PINN": {
-      "train": 1.5424037148774647,
-      "test": 1.619291192744413,
-      "test_atm": 1.8078156155067762,
-      "test_wings": 1.441477665105961,
-      "by_maturity": {
-        "T<=0.25": 1.8601459209047877,
-        "0.25<T<=0.75": 1.347793690947285,
-        "T>0.75": 1.0751274247966849
-      },
-      "n_train": 1458,
-      "n_test": 374
-    },
-    "Baseline": {
-      "train": 1.934998132265496,
-      "test": 1.963401851119809,
-      "test_atm": 1.9032657033352263,
-      "test_wings": 2.0126646263512544,
-      "by_maturity": {
-        "T<=0.25": 1.9982666070298354,
-        "0.25<T<=0.75": 2.131138469027115,
-        "T>0.75": 1.2540821176930634
-      },
-      "n_train": 1458,
-      "n_test": 374
-    }
+  "common_mask": {
+    "networks": [
+      "baseline_seed0",
+      "baseline_seed1",
+      "baseline_seed2",
+      "baseline_seed3",
+      "baseline_seed4",
+      "baseline_seed42",
+      "pinn_hard_seed0",
+      "pinn_hard_seed1",
+      "pinn_hard_seed2",
+      "pinn_hard_seed3",
+      "pinn_hard_seed4",
+      "pinn_hard_seed42",
+      "pinn_seed0",
+      "pinn_seed1",
+      "pinn_seed2",
+      "pinn_seed3",
+      "pinn_seed4",
+      "pinn_seed42",
+      "pinn_vega_seed0",
+      "pinn_vega_seed1",
+      "pinn_vega_seed2",
+      "pinn_vega_seed3",
+      "pinn_vega_seed4",
+      "pinn_wide_seed0",
+      "pinn_wide_seed1",
+      "pinn_wide_seed2",
+      "pinn_wide_seed3",
+      "pinn_wide_seed4"
+    ],
+    "n_train": 1298,
+    "n_train_total": 1743,
+    "n_test": 335,
+    "n_test_total": 436
   },
-  "quadratic": {
-    "train": 0.3841492380451768,
-    "test": 0.42858082741470604,
-    "test_atm": 0.5788705312533661,
-    "test_wings": 0.2369377073112236,
-    "by_maturity": {
-      "T<=0.25": 0.37709359887805854,
-      "0.25<T<=0.75": 0.3669345763227165,
-      "T>0.75": 0.6911123156901521
-    },
-    "n_train": 1458,
-    "n_test": 374,
-    "n_expiries": 19,
-    "butterfly_viol_pct": 0.0,
-    "calendar_viol_pct": 0.0
-  },
-  "meta": {
-    "excluded": {
-      "train": {
-        "PINN_undefined": 233,
-        "Baseline_undefined": 276,
-        "Quadratic_undefined": 0,
-        "market_undefined": 0
-      },
-      "test": {
-        "PINN_undefined": 51,
-        "Baseline_undefined": 60,
-        "Quadratic_undefined": 0,
-        "market_undefined": 0
+  "models": {
+    "Penalized network": {
+      "train_iv_rmse": 1.3131914463333973,
+      "train_coverage": 86.63224325874928,
+      "train_iv_rmse_own": 1.6742976074378266,
+      "train_price_rmse_usd": 1.6701766388350134,
+      "test_iv_rmse": 1.4030303341850288,
+      "test_coverage": 88.30275229357798,
+      "test_iv_rmse_own": 1.7049185584632829,
+      "test_price_rmse_usd": 1.9397105339648106,
+      "atm": 1.6739816218873425,
+      "wings": 1.0811580227511108,
+      "by_maturity": {
+        "T<=0.25": 1.5059857247216746,
+        "0.25<T<=0.75": 1.3518488583859634,
+        "T>0.75": 1.0919412856377537
       }
     },
-    "n_train_total": 1743,
-    "n_train_common": 1458,
-    "n_test_total": 436,
-    "n_test_common": 374
+    "Baseline MLP": {
+      "train_iv_rmse": 1.5564104445343985,
+      "train_coverage": 84.16523235800344,
+      "train_iv_rmse_own": 2.0212047224972953,
+      "train_price_rmse_usd": 2.3467926710963263,
+      "test_iv_rmse": 1.63629173710011,
+      "test_coverage": 86.23853211009175,
+      "test_iv_rmse_own": 2.045341339426671,
+      "test_price_rmse_usd": 2.4486337864222874,
+      "atm": 1.8324765386048867,
+      "wings": 1.4229506531824154,
+      "by_maturity": {
+        "T<=0.25": 1.6958333326596429,
+        "0.25<T<=0.75": 1.7425775095961775,
+        "T>0.75": 1.0369653522073514
+      }
+    },
+    "Hard floor": {
+      "train_iv_rmse": 0.37008694697267547,
+      "train_coverage": 100.0,
+      "train_iv_rmse_own": 0.8198229441305084,
+      "train_price_rmse_usd": 0.4577262670067678,
+      "test_iv_rmse": 0.42852277510841175,
+      "test_coverage": 100.0,
+      "test_iv_rmse_own": 0.8292419535087833,
+      "test_price_rmse_usd": 0.66260872378534,
+      "atm": 0.5076284765601109,
+      "wings": 0.33557168317880165,
+      "by_maturity": {
+        "T<=0.25": 0.4541734611056032,
+        "0.25<T<=0.75": 0.3319439697839128,
+        "T>0.75": 0.5252692523885388
+      }
+    },
+    "Quadratic": {
+      "train_iv_rmse": 0.40217909031076954,
+      "train_coverage": 100.0,
+      "train_iv_rmse_own": 0.36064376041913176,
+      "train_price_rmse_usd": 0.5918176317027305,
+      "test_iv_rmse": 0.44795583747867135,
+      "test_coverage": 100.0,
+      "test_iv_rmse_own": 0.40104013114243475,
+      "test_price_rmse_usd": 0.8420755514214981,
+      "atm": 0.5886199811486931,
+      "wings": 0.24662557444505,
+      "by_maturity": {
+        "T<=0.25": 0.4003902587071636,
+        "0.25<T<=0.75": 0.37924513930449255,
+        "T>0.75": 0.6982574817205853
+      }
+    },
+    "SVI": {
+      "train_iv_rmse": 0.3509323542677781,
+      "train_coverage": 100.0,
+      "train_iv_rmse_own": 0.3111406868648596,
+      "train_price_rmse_usd": 0.5464789051749638,
+      "test_iv_rmse": 0.41063268222062055,
+      "test_coverage": 100.0,
+      "test_iv_rmse_own": 0.389810269080839,
+      "test_price_rmse_usd": 0.8152745388925947,
+      "atm": 0.538854914424819,
+      "wings": 0.22772244338609177,
+      "by_maturity": {
+        "T<=0.25": 0.3459068406965137,
+        "0.25<T<=0.75": 0.34375865475184997,
+        "T>0.75": 0.6871959759184302
+      }
+    }
   },
   "bootstrap": {
     "PINN_minus_Baseline": [
-      -0.5219191585028959,
-      -0.17964245583370766
+      -0.28916977541920597,
+      -0.1777772005516754
     ],
     "PINN_minus_Quadratic": [
-      1.0021951285041182,
-      1.3795450765767059
+      0.7764071043786697,
+      1.1365814477050828
     ],
-    "note": "95% CI over resampled test quotes, vol pts. Does not capture training-seed variance."
+    "Hard_minus_SVI": [
+      -0.020496739287557377,
+      0.061621171694045275
+    ],
+    "Hard_minus_Quadratic": [
+      -0.050189326570177786,
+      0.013633734524885687
+    ],
+    "note": "95% CI over resampled common-mask test quotes, vol pts. One training seed."
+  },
+  "smile_arbitrage": {
+    "Quadratic": {
+      "n_expiries": 19,
+      "butterfly_viol_pct": 0.0,
+      "calendar_viol_pct": 0.0
+    },
+    "SVI": {
+      "n_expiries": 19,
+      "butterfly_viol_pct": 0.0,
+      "calendar_viol_pct": 0.0
+    }
   }
 }

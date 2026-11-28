@@ -29,7 +29,7 @@ from src.surface import market_iv, split_quotes
 
 N_BOOT = 2000
 BUCKETS = [("T<=0.25", 0.0, 0.25), ("0.25<T<=0.75", 0.25, 0.75), ("T>0.75", 0.75, 1e9)]
-SHOWN = {"Penalized network": "pinn_seed42", "Baseline MLP": "baseline_seed42"}
+SHOWN = {"Penalized network": "pinn_seed42", "Baseline MLP": "baseline_seed42", "Hard floor": "pinn_hard_seed42"}
 OUT_PATH = RESULTS_DIR / "results.json"
 
 
@@ -80,14 +80,17 @@ def main():
             row = results["models"].setdefault(label, {})
             row[f"{split}_iv_rmse"] = scores[key]["iv_rmse"]
             row[f"{split}_coverage"] = scores[key]["coverage"]
+            row[f"{split}_iv_rmse_own"] = scores[key]["iv_rmse_own"]
             row[f"{split}_price_rmse_usd"] = scores[key]["price_rmse_usd"]
             if split == "test":
                 row.update(breakdown(d, ivs[key] - iv_mkt, mask))
         if split == "test":
-            e = {k: (ivs[k] - iv_mkt)[mask] for k in ("pinn_seed42", "baseline_seed42", "Quadratic")}
+            e = {k: (ivs[k] - iv_mkt)[mask] for k in ("pinn_seed42", "baseline_seed42", "pinn_hard_seed42", "Quadratic", "SVI")}
             results["bootstrap"] = {
                 "PINN_minus_Baseline": paired_bootstrap(e["pinn_seed42"], e["baseline_seed42"]),
                 "PINN_minus_Quadratic": paired_bootstrap(e["pinn_seed42"], e["Quadratic"]),
+                "Hard_minus_SVI": paired_bootstrap(e["pinn_hard_seed42"], e["SVI"]),
+                "Hard_minus_Quadratic": paired_bootstrap(e["pinn_hard_seed42"], e["Quadratic"]),
                 "note": "95% CI over resampled common-mask test quotes, vol pts. One training seed.",
             }
     results["smile_arbitrage"] = {k: smile_arbitrage(v) for k, v in smiles.items()}
@@ -104,7 +107,8 @@ def main():
               f"{r['test_coverage']:>8.1f}{r['test_price_rmse_usd']:>9.3f}")
     b = results["bootstrap"]
     print(f"\nBootstrap 95% CI (vol pts): PINN-Baseline {np.round(b['PINN_minus_Baseline'], 2)}, "
-          f"PINN-Quadratic {np.round(b['PINN_minus_Quadratic'], 2)}")
+          f"PINN-Quadratic {np.round(b['PINN_minus_Quadratic'], 2)}, Hard-SVI {np.round(b['Hard_minus_SVI'], 2)}, "
+          f"Hard-Quadratic {np.round(b['Hard_minus_Quadratic'], 2)}")
     for k, v in results["smile_arbitrage"].items():
         print(f"{k} static arbitrage: butterfly {v['butterfly_viol_pct']:.2f}%, calendar {v['calendar_viol_pct']:.2f}%")
     print(f"Wrote {OUT_PATH}")

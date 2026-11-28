@@ -7,528 +7,560 @@
     "extended_m_range": [
       0.6,
       1.5
+    ],
+    "n_test_common": 335,
+    "n_test_total": 436,
+    "networks_in_mask": [
+      "baseline_seed0",
+      "baseline_seed1",
+      "baseline_seed2",
+      "baseline_seed3",
+      "baseline_seed4",
+      "baseline_seed42",
+      "pinn_hard_seed0",
+      "pinn_hard_seed1",
+      "pinn_hard_seed2",
+      "pinn_hard_seed3",
+      "pinn_hard_seed4",
+      "pinn_hard_seed42",
+      "pinn_seed0",
+      "pinn_seed1",
+      "pinn_seed2",
+      "pinn_seed3",
+      "pinn_seed4",
+      "pinn_seed42",
+      "pinn_vega_seed0",
+      "pinn_vega_seed1",
+      "pinn_vega_seed2",
+      "pinn_vega_seed3",
+      "pinn_vega_seed4",
+      "pinn_wide_seed0",
+      "pinn_wide_seed1",
+      "pinn_wide_seed2",
+      "pinn_wide_seed3",
+      "pinn_wide_seed4"
     ]
   },
   "runs": [
     {
       "variant": "baseline",
       "seed": 0,
-      "train_seconds": 37.6,
-      "train_iv_rmse": 1.864465969406955,
-      "train_coverage": 85.77165806081469,
-      "test_iv_rmse": 1.9985094356712567,
+      "test_iv_rmse": 1.6269087666565292,
+      "test_iv_rmse_own": 1.9985078759503145,
       "test_coverage": 86.69724770642202,
-      "test_iv_rmse_atm": 1.5648072991538888,
-      "test_iv_rmse_wings": 2.284117065278858,
-      "test_iv_rmse_T<=0.25": 1.9268764524105668,
-      "test_iv_rmse_0.25<T<=0.75": 1.7803875499374593,
-      "test_iv_rmse_T>0.75": 2.693755329611996,
+      "test_price_rmse_usd": 2.432145826654652,
       "viol_butterfly": 1.09,
       "viol_calendar": 5.36,
       "viol_bull_upper": 0.06,
       "viol_bull_lower": 0.8500000000000001,
       "viol_price_bound": 7.03,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 11.25,
       "ext_viol_calendar": 19.32,
       "ext_viol_bull_upper": 0.03,
       "ext_viol_bull_lower": 1.3,
-      "ext_viol_price_bound": 39.489999999999995
+      "ext_viol_price_bound": 39.489999999999995,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "baseline",
       "seed": 1,
-      "train_seconds": 33.6,
-      "train_iv_rmse": 2.6847175799652985,
-      "train_coverage": 80.6655192197361,
-      "test_iv_rmse": 2.6675242910932475,
+      "test_iv_rmse": 2.42315574170648,
+      "test_iv_rmse_own": 2.667534651214067,
       "test_coverage": 82.79816513761467,
-      "test_iv_rmse_atm": 2.5805452402515052,
-      "test_iv_rmse_wings": 2.7426209941402546,
-      "test_iv_rmse_T<=0.25": 2.487239405042173,
-      "test_iv_rmse_0.25<T<=0.75": 2.9396079406472952,
-      "test_iv_rmse_T>0.75": 2.6591430659544155,
+      "test_price_rmse_usd": 4.240732781853344,
       "viol_butterfly": 39.519999999999996,
       "viol_calendar": 0.0,
       "viol_bull_upper": 1.8499999999999999,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 10.66,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 43.02,
       "ext_viol_calendar": 0.0,
       "ext_viol_bull_upper": 15.840000000000002,
       "ext_viol_bull_lower": 0.0,
-      "ext_viol_price_bound": 28.27
+      "ext_viol_price_bound": 28.27,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "baseline",
       "seed": 2,
-      "train_seconds": 29.9,
-      "train_iv_rmse": 2.9481374907395175,
-      "train_coverage": 77.79690189328744,
-      "test_iv_rmse": 3.0239690543652045,
+      "test_iv_rmse": 2.985287625059142,
+      "test_iv_rmse_own": 3.023976837592867,
       "test_coverage": 79.35779816513761,
-      "test_iv_rmse_atm": 2.9077797419865976,
-      "test_iv_rmse_wings": 3.1261270583217664,
-      "test_iv_rmse_T<=0.25": 2.8497107693895902,
-      "test_iv_rmse_0.25<T<=0.75": 3.2410946451869087,
-      "test_iv_rmse_T>0.75": 3.1503113239878138,
+      "test_price_rmse_usd": 5.067209958522319,
       "viol_butterfly": 45.64,
       "viol_calendar": 0.0,
       "viol_bull_upper": 4.32,
       "viol_bull_lower": 0.16999999999999998,
       "viol_price_bound": 14.34,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 42.64,
       "ext_viol_calendar": 17.09,
       "ext_viol_bull_upper": 30.080000000000002,
       "ext_viol_bull_lower": 0.1,
-      "ext_viol_price_bound": 28.720000000000002
+      "ext_viol_price_bound": 28.720000000000002,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "baseline",
       "seed": 3,
-      "train_seconds": 33.7,
-      "train_iv_rmse": 2.144867510997757,
-      "train_coverage": 84.50946643717728,
-      "test_iv_rmse": 2.2503281128235666,
+      "test_iv_rmse": 1.766548971906047,
+      "test_iv_rmse_own": 2.2502751195323563,
       "test_coverage": 86.69724770642202,
-      "test_iv_rmse_atm": 2.078162515683258,
-      "test_iv_rmse_wings": 2.381816186007777,
-      "test_iv_rmse_T<=0.25": 2.347909364028215,
-      "test_iv_rmse_0.25<T<=0.75": 2.0215152185654075,
-      "test_iv_rmse_T>0.75": 2.379140402897806,
+      "test_price_rmse_usd": 2.3821901816082542,
       "viol_butterfly": 26.93,
       "viol_calendar": 0.5700000000000001,
       "viol_bull_upper": 3.39,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 8.0,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 36.29,
       "ext_viol_calendar": 21.6,
       "ext_viol_bull_upper": 24.23,
       "ext_viol_bull_lower": 0.0,
-      "ext_viol_price_bound": 25.91
+      "ext_viol_price_bound": 25.91,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "baseline",
       "seed": 4,
-      "train_seconds": 32.1,
-      "train_iv_rmse": 2.543267945030524,
-      "train_coverage": 81.46873207114172,
-      "test_iv_rmse": 2.564111990661418,
+      "test_iv_rmse": 2.3397374872179753,
+      "test_iv_rmse_own": 2.564115439412749,
       "test_coverage": 83.02752293577981,
-      "test_iv_rmse_atm": 2.693635767929341,
-      "test_iv_rmse_wings": 2.442330076444946,
-      "test_iv_rmse_T<=0.25": 2.645597345812886,
-      "test_iv_rmse_0.25<T<=0.75": 2.4791994298971454,
-      "test_iv_rmse_T>0.75": 2.4323952846776185,
+      "test_price_rmse_usd": 3.85200069674431,
       "viol_butterfly": 36.69,
       "viol_calendar": 0.0,
       "viol_bull_upper": 4.3999999999999995,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 10.27,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 39.97,
       "ext_viol_calendar": 0.0,
       "ext_viol_bull_upper": 30.470000000000002,
       "ext_viol_bull_lower": 0.0,
-      "ext_viol_price_bound": 26.1
+      "ext_viol_price_bound": 26.1,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn",
       "seed": 0,
-      "train_seconds": 207.4,
-      "train_iv_rmse": 1.9314693054057568,
-      "train_coverage": 86.34538152610442,
-      "test_iv_rmse": 2.0385989669732014,
+      "test_iv_rmse": 1.6916403657149752,
+      "test_iv_rmse_own": 2.0385936417974926,
       "test_coverage": 86.69724770642202,
-      "test_iv_rmse_atm": 1.5880731492439768,
-      "test_iv_rmse_wings": 2.3343253245853566,
-      "test_iv_rmse_T<=0.25": 1.8501046874383777,
-      "test_iv_rmse_0.25<T<=0.75": 1.733185052706726,
-      "test_iv_rmse_T>0.75": 3.1839698368962255,
+      "test_price_rmse_usd": 2.520939665011969,
       "viol_butterfly": 0.41000000000000003,
       "viol_calendar": 5.489999999999999,
       "viol_bull_upper": 0.0,
       "viol_bull_lower": 1.43,
       "viol_price_bound": 7.07,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 3.19,
       "ext_viol_calendar": 20.52,
       "ext_viol_bull_upper": 0.0,
       "ext_viol_bull_lower": 5.41,
-      "ext_viol_price_bound": 27.61
+      "ext_viol_price_bound": 27.61,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn",
       "seed": 1,
-      "train_seconds": 324.9,
-      "train_iv_rmse": 3.0086166995323285,
-      "train_coverage": 81.23924268502581,
-      "test_iv_rmse": 3.2290789478061592,
+      "test_iv_rmse": 2.766314294966515,
+      "test_iv_rmse_own": 3.229032822507765,
       "test_coverage": 84.40366972477065,
-      "test_iv_rmse_atm": 2.485378585779678,
-      "test_iv_rmse_wings": 3.741232407353976,
-      "test_iv_rmse_T<=0.25": 3.1486257454410556,
-      "test_iv_rmse_0.25<T<=0.75": 2.76704276180074,
-      "test_iv_rmse_T>0.75": 4.413590182429622,
+      "test_price_rmse_usd": 4.6271651561387275,
       "viol_butterfly": 0.25,
       "viol_calendar": 0.0,
       "viol_bull_upper": 2.78,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 9.31,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 3.8899999999999997,
       "ext_viol_calendar": 0.0,
       "ext_viol_bull_upper": 19.96,
       "ext_viol_bull_lower": 16.59,
-      "ext_viol_price_bound": 9.91
+      "ext_viol_price_bound": 9.91,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn",
       "seed": 2,
-      "train_seconds": 92960.8,
-      "train_iv_rmse": 3.2196572772315246,
-      "train_coverage": 79.91967871485943,
-      "test_iv_rmse": 3.242508751524416,
+      "test_iv_rmse": 3.132355435165124,
+      "test_iv_rmse_own": 3.242505302681538,
       "test_coverage": 81.88073394495413,
-      "test_iv_rmse_atm": 2.851188867944676,
-      "test_iv_rmse_wings": 3.541206365369607,
-      "test_iv_rmse_T<=0.25": 3.1548613010914432,
-      "test_iv_rmse_0.25<T<=0.75": 2.910531016395449,
-      "test_iv_rmse_T>0.75": 4.217654500729957,
+      "test_price_rmse_usd": 4.538810149537935,
       "viol_butterfly": 0.19,
       "viol_calendar": 0.0,
       "viol_bull_upper": 3.83,
       "viol_bull_lower": 0.11,
       "viol_price_bound": 9.180000000000001,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 0.08,
       "ext_viol_calendar": 5.99,
       "ext_viol_bull_upper": 29.709999999999997,
       "ext_viol_bull_lower": 13.950000000000001,
-      "ext_viol_price_bound": 7.8
+      "ext_viol_price_bound": 7.8,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn",
       "seed": 3,
-      "train_seconds": 216.0,
-      "train_iv_rmse": 2.405558431097788,
-      "train_coverage": 83.07515777395295,
-      "test_iv_rmse": 2.452214939000065,
+      "test_iv_rmse": 2.165565574119896,
+      "test_iv_rmse_own": 2.452216555772184,
       "test_coverage": 84.86238532110092,
-      "test_iv_rmse_atm": 2.596732275617809,
-      "test_iv_rmse_wings": 2.32660602747103,
-      "test_iv_rmse_T<=0.25": 2.786200324401621,
-      "test_iv_rmse_0.25<T<=0.75": 2.089758678400966,
-      "test_iv_rmse_T>0.75": 1.7735555284038722,
+      "test_price_rmse_usd": 2.666111830056168,
       "viol_butterfly": 0.2,
       "viol_calendar": 0.0,
       "viol_bull_upper": 4.65,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 7.86,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 3.9699999999999998,
       "ext_viol_calendar": 16.91,
       "ext_viol_bull_upper": 29.549999999999997,
       "ext_viol_bull_lower": 0.0,
-      "ext_viol_price_bound": 8.35
+      "ext_viol_price_bound": 8.35,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn",
       "seed": 4,
-      "train_seconds": 131220.7,
-      "train_iv_rmse": 2.7662969997987936,
-      "train_coverage": 83.07515777395295,
-      "test_iv_rmse": 2.838198588641167,
+      "test_iv_rmse": 2.5114541643679194,
+      "test_iv_rmse_own": 2.838197950769159,
       "test_coverage": 85.55045871559633,
-      "test_iv_rmse_atm": 2.6511246530361827,
-      "test_iv_rmse_wings": 2.987421218912001,
-      "test_iv_rmse_T<=0.25": 2.974450202339978,
-      "test_iv_rmse_0.25<T<=0.75": 2.2560485901683984,
-      "test_iv_rmse_T>0.75": 3.5110700069912113,
+      "test_price_rmse_usd": 3.7254631685138606,
       "viol_butterfly": 0.19,
       "viol_calendar": 0.0,
       "viol_bull_upper": 4.19,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 8.75,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 0.47000000000000003,
       "ext_viol_calendar": 0.0,
       "ext_viol_bull_upper": 29.92,
       "ext_viol_bull_lower": 9.9,
-      "ext_viol_price_bound": 9.42
+      "ext_viol_price_bound": 9.42,
+      "ext_viol_price_upper": 0.0
+    },
+    {
+      "variant": "pinn_hard",
+      "seed": 0,
+      "test_iv_rmse": 0.4738167952421427,
+      "test_iv_rmse_own": 0.9068106721926209,
+      "test_coverage": 100.0,
+      "test_price_rmse_usd": 0.7604313257168264,
+      "viol_butterfly": 0.03,
+      "viol_calendar": 0.0,
+      "viol_bull_upper": 0.0,
+      "viol_bull_lower": 0.0,
+      "viol_price_bound": 0.0,
+      "viol_price_upper": 0.0,
+      "ext_viol_butterfly": 0.0,
+      "ext_viol_calendar": 2.8000000000000003,
+      "ext_viol_bull_upper": 0.0,
+      "ext_viol_bull_lower": 1.32,
+      "ext_viol_price_bound": 0.0,
+      "ext_viol_price_upper": 0.0
+    },
+    {
+      "variant": "pinn_hard",
+      "seed": 1,
+      "test_iv_rmse": 0.45977564904798024,
+      "test_iv_rmse_own": 0.7669301240253967,
+      "test_coverage": 100.0,
+      "test_price_rmse_usd": 0.6869015765598966,
+      "viol_butterfly": 0.03,
+      "viol_calendar": 0.0,
+      "viol_bull_upper": 0.0,
+      "viol_bull_lower": 0.0,
+      "viol_price_bound": 0.0,
+      "viol_price_upper": 0.0,
+      "ext_viol_butterfly": 0.01,
+      "ext_viol_calendar": 0.0,
+      "ext_viol_bull_upper": 0.0,
+      "ext_viol_bull_lower": 0.0,
+      "ext_viol_price_bound": 0.0,
+      "ext_viol_price_upper": 0.0
+    },
+    {
+      "variant": "pinn_hard",
+      "seed": 2,
+      "test_iv_rmse": 0.47249074947688746,
+      "test_iv_rmse_own": 0.8986621188198328,
+      "test_coverage": 100.0,
+      "test_price_rmse_usd": 0.6837270108546145,
+      "viol_butterfly": 0.03,
+      "viol_calendar": 0.0,
+      "viol_bull_upper": 0.0,
+      "viol_bull_lower": 0.0,
+      "viol_price_bound": 0.0,
+      "viol_price_upper": 0.0,
+      "ext_viol_butterfly": 0.0,
+      "ext_viol_calendar": 0.0,
+      "ext_viol_bull_upper": 0.0,
+      "ext_viol_bull_lower": 0.0,
+      "ext_viol_price_bound": 0.0,
+      "ext_viol_price_upper": 0.0
+    },
+    {
+      "variant": "pinn_hard",
+      "seed": 3,
+      "test_iv_rmse": 0.4311890122138783,
+      "test_iv_rmse_own": 0.7008025811931999,
+      "test_coverage": 100.0,
+      "test_price_rmse_usd": 0.6725656638252338,
+      "viol_butterfly": 0.02,
+      "viol_calendar": 0.0,
+      "viol_bull_upper": 0.0,
+      "viol_bull_lower": 0.0,
+      "viol_price_bound": 0.0,
+      "viol_price_upper": 0.0,
+      "ext_viol_butterfly": 0.11,
+      "ext_viol_calendar": 0.0,
+      "ext_viol_bull_upper": 0.0,
+      "ext_viol_bull_lower": 0.0,
+      "ext_viol_price_bound": 0.0,
+      "ext_viol_price_upper": 0.0
+    },
+    {
+      "variant": "pinn_hard",
+      "seed": 4,
+      "test_iv_rmse": 0.46988832439524025,
+      "test_iv_rmse_own": 1.29256934308743,
+      "test_coverage": 100.0,
+      "test_price_rmse_usd": 0.7037999562914492,
+      "viol_butterfly": 0.03,
+      "viol_calendar": 0.0,
+      "viol_bull_upper": 0.0,
+      "viol_bull_lower": 0.0,
+      "viol_price_bound": 0.0,
+      "viol_price_upper": 0.0,
+      "ext_viol_butterfly": 3.05,
+      "ext_viol_calendar": 4.8500000000000005,
+      "ext_viol_bull_upper": 0.0,
+      "ext_viol_bull_lower": 7.28,
+      "ext_viol_price_bound": 0.0,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_wide",
       "seed": 0,
-      "train_seconds": 359.5,
-      "train_iv_rmse": 1.80618056099981,
-      "train_coverage": 85.82903040734367,
-      "test_iv_rmse": 1.7538547349848044,
+      "test_iv_rmse": 1.4774685378010664,
+      "test_iv_rmse_own": 1.7538486426656679,
       "test_coverage": 86.23853211009175,
-      "test_iv_rmse_atm": 1.5865142430217256,
-      "test_iv_rmse_wings": 1.8768736541920645,
-      "test_iv_rmse_T<=0.25": 1.8288336389530429,
-      "test_iv_rmse_0.25<T<=0.75": 1.778143594735412,
-      "test_iv_rmse_T>0.75": 1.3213744328152488,
+      "test_price_rmse_usd": 2.1735096703764345,
       "viol_butterfly": 0.32,
       "viol_calendar": 0.0,
       "viol_bull_upper": 0.3,
       "viol_bull_lower": 0.59,
       "viol_price_bound": 7.21,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 0.24,
       "ext_viol_calendar": 14.549999999999999,
       "ext_viol_bull_upper": 11.600000000000001,
       "ext_viol_bull_lower": 4.16,
-      "ext_viol_price_bound": 21.39
+      "ext_viol_price_bound": 21.39,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_wide",
       "seed": 1,
-      "train_seconds": 289.7,
-      "train_iv_rmse": 2.98547668729633,
-      "train_coverage": 81.75559380378658,
-      "test_iv_rmse": 3.0911549297985887,
+      "test_iv_rmse": 2.7443209417685837,
+      "test_iv_rmse_own": 3.0911518611068005,
       "test_coverage": 84.86238532110092,
-      "test_iv_rmse_atm": 2.5100318334790317,
-      "test_iv_rmse_wings": 3.505996603509963,
-      "test_iv_rmse_T<=0.25": 2.8975637396449603,
-      "test_iv_rmse_0.25<T<=0.75": 2.840119171491207,
-      "test_iv_rmse_T>0.75": 4.2407944028521545,
+      "test_price_rmse_usd": 4.50047581944373,
       "viol_butterfly": 0.35000000000000003,
       "viol_calendar": 0.0,
       "viol_bull_upper": 3.11,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 9.08,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 3.29,
       "ext_viol_calendar": 0.0,
       "ext_viol_bull_upper": 22.93,
       "ext_viol_bull_lower": 3.44,
-      "ext_viol_price_bound": 10.24
+      "ext_viol_price_bound": 10.24,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_wide",
       "seed": 2,
-      "train_seconds": 249.3,
-      "train_iv_rmse": 3.252197052089736,
-      "train_coverage": 79.69018932874354,
-      "test_iv_rmse": 3.2809182977251035,
+      "test_iv_rmse": 3.1891239635829995,
+      "test_iv_rmse_own": 3.2808989345223907,
       "test_coverage": 81.88073394495413,
-      "test_iv_rmse_atm": 2.930200723797937,
-      "test_iv_rmse_wings": 3.55182443861524,
-      "test_iv_rmse_T<=0.25": 3.208230018499015,
-      "test_iv_rmse_0.25<T<=0.75": 2.9265881303798644,
-      "test_iv_rmse_T>0.75": 4.254615034833169,
+      "test_price_rmse_usd": 4.6655162982927,
       "viol_butterfly": 0.4,
       "viol_calendar": 0.0,
       "viol_bull_upper": 3.18,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 9.49,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 0.27999999999999997,
       "ext_viol_calendar": 7.46,
       "ext_viol_bull_upper": 25.83,
       "ext_viol_bull_lower": 1.7500000000000002,
-      "ext_viol_price_bound": 9.36
+      "ext_viol_price_bound": 9.36,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_wide",
       "seed": 3,
-      "train_seconds": 253.9,
-      "train_iv_rmse": 2.1049254188010202,
-      "train_coverage": 84.39472174411934,
-      "test_iv_rmse": 2.1941061696265693,
+      "test_iv_rmse": 1.8917151488653368,
+      "test_iv_rmse_own": 2.194109332696134,
       "test_coverage": 86.23853211009175,
-      "test_iv_rmse_atm": 2.251283914414302,
-      "test_iv_rmse_wings": 2.1473246638014283,
-      "test_iv_rmse_T<=0.25": 2.4653729513204183,
-      "test_iv_rmse_0.25<T<=0.75": 1.9933687961237103,
-      "test_iv_rmse_T>0.75": 1.3057094680337153,
+      "test_price_rmse_usd": 2.3706351636919942,
       "viol_butterfly": 0.27999999999999997,
       "viol_calendar": 1.31,
       "viol_bull_upper": 3.35,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 7.340000000000001,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 3.1399999999999997,
       "ext_viol_calendar": 30.15,
       "ext_viol_bull_upper": 19.42,
       "ext_viol_bull_lower": 4.71,
-      "ext_viol_price_bound": 13.79
+      "ext_viol_price_bound": 13.79,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_wide",
       "seed": 4,
-      "train_seconds": 249.1,
-      "train_iv_rmse": 2.689476716317849,
-      "train_coverage": 83.4193918531268,
-      "test_iv_rmse": 2.732497431262322,
+      "test_iv_rmse": 2.4210445813685504,
+      "test_iv_rmse_own": 2.7324700786352305,
       "test_coverage": 86.23853211009175,
-      "test_iv_rmse_atm": 2.6644852471543317,
-      "test_iv_rmse_wings": 2.7891499395984716,
-      "test_iv_rmse_T<=0.25": 2.8482959529588583,
-      "test_iv_rmse_0.25<T<=0.75": 2.2496410829127456,
-      "test_iv_rmse_T>0.75": 3.2980321738974916,
+      "test_price_rmse_usd": 3.554755076440074,
       "viol_butterfly": 0.36,
       "viol_calendar": 0.0,
       "viol_bull_upper": 2.25,
       "viol_bull_lower": 0.0,
       "viol_price_bound": 8.780000000000001,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 2.32,
       "ext_viol_calendar": 0.0,
       "ext_viol_bull_upper": 25.929999999999996,
       "ext_viol_bull_lower": 5.96,
-      "ext_viol_price_bound": 10.879999999999999
+      "ext_viol_price_bound": 10.879999999999999,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_vega",
       "seed": 0,
-      "train_seconds": 249.1,
-      "train_iv_rmse": 3.851657641969861,
-      "train_coverage": 95.58232931726907,
-      "test_iv_rmse": 3.9613967380078137,
+      "test_iv_rmse": 3.909908717666381,
+      "test_iv_rmse_own": 3.9614019485188807,
       "test_coverage": 96.78899082568807,
-      "test_iv_rmse_atm": 5.121233505174603,
-      "test_iv_rmse_wings": 2.868630807544124,
-      "test_iv_rmse_T<=0.25": 4.48159756197683,
-      "test_iv_rmse_0.25<T<=0.75": 2.980434776458597,
-      "test_iv_rmse_T>0.75": 3.256763311545327,
+      "test_price_rmse_usd": 4.433149180534673,
       "viol_butterfly": 0.06,
       "viol_calendar": 0.0,
       "viol_bull_upper": 1.48,
       "viol_bull_lower": 0.63,
       "viol_price_bound": 4.33,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 32.4,
       "ext_viol_calendar": 0.0,
       "ext_viol_bull_upper": 20.93,
       "ext_viol_bull_lower": 0.77,
-      "ext_viol_price_bound": 4.61
+      "ext_viol_price_bound": 4.61,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_vega",
       "seed": 1,
-      "train_seconds": 424.0,
-      "train_iv_rmse": 2.7609354209971,
-      "train_coverage": 95.58232931726907,
-      "test_iv_rmse": 2.716325610957205,
+      "test_iv_rmse": 2.7387957209824725,
+      "test_iv_rmse_own": 2.716316335031967,
       "test_coverage": 97.01834862385321,
-      "test_iv_rmse_atm": 3.5551918967907112,
-      "test_iv_rmse_wings": 1.9146933467939837,
-      "test_iv_rmse_T<=0.25": 3.0215359316500816,
-      "test_iv_rmse_0.25<T<=0.75": 2.297995151176359,
-      "test_iv_rmse_T>0.75": 1.9369496409319957,
+      "test_price_rmse_usd": 3.056137155262502,
       "viol_butterfly": 0.1,
       "viol_calendar": 0.0,
       "viol_bull_upper": 1.67,
       "viol_bull_lower": 0.27,
       "viol_price_bound": 3.9699999999999998,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 9.1,
       "ext_viol_calendar": 10.290000000000001,
       "ext_viol_bull_upper": 30.73,
       "ext_viol_bull_lower": 0.22,
-      "ext_viol_price_bound": 13.69
+      "ext_viol_price_bound": 13.69,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_vega",
       "seed": 2,
-      "train_seconds": 226.4,
-      "train_iv_rmse": 6.442333143549233,
-      "train_coverage": 90.99254159495123,
-      "test_iv_rmse": 6.234797779530112,
+      "test_iv_rmse": 6.03374821720619,
+      "test_iv_rmse_own": 6.234792027381822,
       "test_coverage": 92.20183486238533,
-      "test_iv_rmse_atm": 8.517466173341871,
-      "test_iv_rmse_wings": 3.5933501326454045,
-      "test_iv_rmse_T<=0.25": 8.05273373463739,
-      "test_iv_rmse_0.25<T<=0.75": 2.219908543819242,
-      "test_iv_rmse_T>0.75": 1.8400437040782023,
+      "test_price_rmse_usd": 3.8508216390780685,
       "viol_butterfly": 0.05,
       "viol_calendar": 1.82,
       "viol_bull_upper": 1.55,
       "viol_bull_lower": 0.65,
       "viol_price_bound": 6.49,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 16.46,
       "ext_viol_calendar": 11.5,
       "ext_viol_bull_upper": 30.740000000000002,
       "ext_viol_bull_lower": 1.4200000000000002,
-      "ext_viol_price_bound": 10.69
+      "ext_viol_price_bound": 10.69,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_vega",
       "seed": 3,
-      "train_seconds": 252.0,
-      "train_iv_rmse": 3.841547088178479,
-      "train_coverage": 95.29546758462422,
-      "test_iv_rmse": 3.946313472284129,
+      "test_iv_rmse": 3.8040628809810717,
+      "test_iv_rmse_own": 3.9463052546091366,
       "test_coverage": 96.10091743119266,
-      "test_iv_rmse_atm": 4.748349027266617,
-      "test_iv_rmse_wings": 3.2514543934854174,
-      "test_iv_rmse_T<=0.25": 4.455747717665368,
-      "test_iv_rmse_0.25<T<=0.75": 3.241127029931702,
-      "test_iv_rmse_T>0.75": 2.6288629126055936,
+      "test_price_rmse_usd": 3.8120949717047075,
       "viol_butterfly": 0.03,
       "viol_calendar": 0.0,
       "viol_bull_upper": 1.34,
       "viol_bull_lower": 0.7799999999999999,
       "viol_price_bound": 4.36,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 1.7399999999999998,
       "ext_viol_calendar": 0.0,
       "ext_viol_bull_upper": 27.12,
       "ext_viol_bull_lower": 4.97,
-      "ext_viol_price_bound": 3.75
+      "ext_viol_price_bound": 3.75,
+      "ext_viol_price_upper": 0.0
     },
     {
       "variant": "pinn_vega",
       "seed": 4,
-      "train_seconds": 265.2,
-      "train_iv_rmse": 6.2643940410210295,
-      "train_coverage": 92.19736087205966,
-      "test_iv_rmse": 5.9120871734058404,
+      "test_iv_rmse": 5.801592798181495,
+      "test_iv_rmse_own": 5.912090153495006,
       "test_coverage": 92.43119266055045,
-      "test_iv_rmse_atm": 8.199748181743928,
-      "test_iv_rmse_wings": 3.1896838441991973,
-      "test_iv_rmse_T<=0.25": 7.615905229098945,
-      "test_iv_rmse_0.25<T<=0.75": 2.058497263472492,
-      "test_iv_rmse_T>0.75": 2.1192335693629167,
+      "test_price_rmse_usd": 3.915297506428942,
       "viol_butterfly": 0.19,
       "viol_calendar": 0.0,
       "viol_bull_upper": 1.18,
       "viol_bull_lower": 1.43,
       "viol_price_bound": 6.140000000000001,
+      "viol_price_upper": 0.0,
       "ext_viol_butterfly": 29.849999999999998,
       "ext_viol_calendar": 16.39,
       "ext_viol_bull_upper": 14.99,
       "ext_viol_bull_lower": 1.4000000000000001,
-      "ext_viol_price_bound": 11.41
+      "ext_viol_price_bound": 11.41,
+      "ext_viol_price_upper": 0.0
     }
   ],
   "summary": {
     "baseline": {
       "n_seeds": 5,
-      "train_iv_rmse": {
-        "mean": 2.4370912992280105,
-        "std": 0.432161710371356
-      },
-      "train_coverage": {
-        "mean": 82.04245553643145,
-        "std": 3.1718658634917496
-      },
       "test_iv_rmse": {
-        "mean": 2.5008885769229385,
-        "std": 0.39387282049460287
+        "mean": 2.228327718509235,
+        "std": 0.5473350805888344
+      },
+      "test_iv_rmse_own": {
+        "mean": 2.5008819847404706,
+        "std": 0.39388556465849395
       },
       "test_coverage": {
         "mean": 83.71559633027523,
         "std": 3.0856935887783763
       },
-      "test_iv_rmse_atm": {
-        "mean": 2.3649861130009184,
-        "std": 0.5412151066814681
-      },
-      "test_iv_rmse_wings": {
-        "mean": 2.5954022760387208,
-        "std": 0.34252399334566336
-      },
-      "test_iv_rmse_T<=0.25": {
-        "mean": 2.4514666673366863,
-        "std": 0.3476649905344417
-      },
-      "test_iv_rmse_0.25<T<=0.75": {
-        "mean": 2.4923609568468432,
-        "std": 0.6102063314505827
-      },
-      "test_iv_rmse_T>0.75": {
-        "mean": 2.6629490814259293,
-        "std": 0.3050360164632044
+      "test_price_rmse_usd": {
+        "mean": 3.594855889076576,
+        "std": 1.169782001685969
       },
       "viol_butterfly": {
         "mean": 29.974,
@@ -550,6 +582,10 @@
         "mean": 10.059999999999999,
         "std": 2.834916224511758
       },
+      "viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
+      },
       "ext_viol_butterfly": {
         "mean": 34.634,
         "std": 13.3458581589945
@@ -569,45 +605,29 @@
       "ext_viol_price_bound": {
         "mean": 29.697999999999997,
         "std": 5.616348457850525
+      },
+      "ext_viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
       }
     },
     "pinn": {
       "n_seeds": 5,
-      "train_iv_rmse": {
-        "mean": 2.6663197426132386,
-        "std": 0.5102319846244313
-      },
-      "train_coverage": {
-        "mean": 82.73092369477911,
-        "std": 2.4202019641416497
-      },
       "test_iv_rmse": {
-        "mean": 2.760120038789002,
-        "std": 0.518197789463243
+        "mean": 2.4534659668668857,
+        "std": 0.5534872402153364
+      },
+      "test_iv_rmse_own": {
+        "mean": 2.7601092547056276,
+        "std": 0.5181881409591229
       },
       "test_coverage": {
         "mean": 84.6788990825688,
         "std": 1.7869313009892156
       },
-      "test_iv_rmse_atm": {
-        "mean": 2.4344995063244648,
-        "std": 0.4914016199593454
-      },
-      "test_iv_rmse_wings": {
-        "mean": 2.986158268738394,
-        "std": 0.6591874326523445
-      },
-      "test_iv_rmse_T<=0.25": {
-        "mean": 2.7828484521424954,
-        "std": 0.5428904089217096
-      },
-      "test_iv_rmse_0.25<T<=0.75": {
-        "mean": 2.351313219894456,
-        "std": 0.4860874805167815
-      },
-      "test_iv_rmse_T>0.75": {
-        "mean": 3.4199680110901776,
-        "std": 1.0486011551295922
+      "test_price_rmse_usd": {
+        "mean": 3.6156979938517315,
+        "std": 0.9984312629026032
       },
       "viol_butterfly": {
         "mean": 0.248,
@@ -629,6 +649,10 @@
         "mean": 8.434000000000001,
         "std": 0.9504893476520401
       },
+      "viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
+      },
       "ext_viol_butterfly": {
         "mean": 2.32,
         "std": 1.896338577364285
@@ -648,124 +672,96 @@
       "ext_viol_price_bound": {
         "mean": 12.617999999999999,
         "std": 8.422432546479667
+      },
+      "ext_viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
       }
     },
-    "pinn_vega": {
+    "pinn_hard": {
       "n_seeds": 5,
-      "train_iv_rmse": {
-        "mean": 4.63217346714314,
-        "std": 1.6337570891722262
-      },
-      "train_coverage": {
-        "mean": 93.93000573723467,
-        "std": 2.1769006809550455
-      },
       "test_iv_rmse": {
-        "mean": 4.55418415483702,
-        "std": 1.4804552069306893
+        "mean": 0.4614321060752258,
+        "std": 0.017780398787087138
+      },
+      "test_iv_rmse_own": {
+        "mean": 0.9131549678636961,
+        "std": 0.22949989213917815
       },
       "test_coverage": {
-        "mean": 94.90825688073394,
-        "std": 2.391268168619885
+        "mean": 100.0,
+        "std": 0.0
       },
-      "test_iv_rmse_atm": {
-        "mean": 6.028397756863546,
-        "std": 2.2072858449644563
-      },
-      "test_iv_rmse_wings": {
-        "mean": 2.9635625049336256,
-        "std": 0.6402701761072852
-      },
-      "test_iv_rmse_T<=0.25": {
-        "mean": 5.525504035005723,
-        "std": 2.1943474356007533
-      },
-      "test_iv_rmse_0.25<T<=0.75": {
-        "mean": 2.5595925529716785,
-        "std": 0.5187755623130281
-      },
-      "test_iv_rmse_T>0.75": {
-        "mean": 2.3563706277048073,
-        "std": 0.5881539915469043
+      "test_price_rmse_usd": {
+        "mean": 0.701485106649604,
+        "std": 0.03480078576914164
       },
       "viol_butterfly": {
-        "mean": 0.08600000000000001,
-        "std": 0.06348228099241551
+        "mean": 0.028000000000000004,
+        "std": 0.004472135954999579
       },
       "viol_calendar": {
-        "mean": 0.364,
-        "std": 0.8139287438099235
+        "mean": 0.0,
+        "std": 0.0
       },
       "viol_bull_upper": {
-        "mean": 1.444,
-        "std": 0.18981570008826984
+        "mean": 0.0,
+        "std": 0.0
       },
       "viol_bull_lower": {
-        "mean": 0.752,
-        "std": 0.4236980056596915
+        "mean": 0.0,
+        "std": 0.0
       },
       "viol_price_bound": {
-        "mean": 5.058000000000001,
-        "std": 1.1642894829036292
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
       },
       "ext_viol_butterfly": {
-        "mean": 17.91,
-        "std": 13.169198912614236
+        "mean": 0.634,
+        "std": 1.35138077535534
       },
       "ext_viol_calendar": {
-        "mean": 7.636,
-        "std": 7.335252551889403
+        "mean": 1.53,
+        "std": 2.216867158852781
       },
       "ext_viol_bull_upper": {
-        "mean": 24.902,
-        "std": 6.837248715675042
+        "mean": 0.0,
+        "std": 0.0
       },
       "ext_viol_bull_lower": {
-        "mean": 1.7559999999999998,
-        "std": 1.8641968780147657
+        "mean": 1.72,
+        "std": 3.160253154416589
       },
       "ext_viol_price_bound": {
-        "mean": 8.830000000000002,
-        "std": 4.39745380873978
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "ext_viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
       }
     },
     "pinn_wide": {
       "n_seeds": 5,
-      "train_iv_rmse": {
-        "mean": 2.567651287100949,
-        "std": 0.6024896888161893
-      },
-      "train_coverage": {
-        "mean": 83.01778542742399,
-        "std": 2.378358844311434
-      },
       "test_iv_rmse": {
-        "mean": 2.610506312679478,
-        "std": 0.6329688303040046
+        "mean": 2.3447346346773075,
+        "std": 0.6774700917503593
+      },
+      "test_iv_rmse_own": {
+        "mean": 2.6104957699252447,
+        "std": 0.6329633438887905
       },
       "test_coverage": {
         "mean": 85.09174311926606,
         "std": 1.8913328557879217
       },
-      "test_iv_rmse_atm": {
-        "mean": 2.3885031923734656,
-        "std": 0.5114652788428904
-      },
-      "test_iv_rmse_wings": {
-        "mean": 2.7742338599434335,
-        "std": 0.7646268353610471
-      },
-      "test_iv_rmse_T<=0.25": {
-        "mean": 2.649659260275259,
-        "std": 0.5292992071602093
-      },
-      "test_iv_rmse_0.25<T<=0.75": {
-        "mean": 2.357572155128588,
-        "std": 0.5090828672109857
-      },
-      "test_iv_rmse_T>0.75": {
-        "mean": 2.8841051024863558,
-        "std": 1.4852355770739845
+      "test_price_rmse_usd": {
+        "mean": 3.4529784056489867,
+        "std": 1.160427141365494
       },
       "viol_butterfly": {
         "mean": 0.34199999999999997,
@@ -787,6 +783,10 @@
         "mean": 8.38,
         "std": 1.0407449255220993
       },
+      "viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
+      },
       "ext_viol_butterfly": {
         "mean": 1.8539999999999999,
         "std": 1.501292776243195
@@ -806,7 +806,92 @@
       "ext_viol_price_bound": {
         "mean": 13.132,
         "std": 4.906390730465726
+      },
+      "ext_viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
       }
+    },
+    "pinn_vega": {
+      "n_seeds": 5,
+      "test_iv_rmse": {
+        "mean": 4.457621667003522,
+        "std": 1.4117298341102176
+      },
+      "test_iv_rmse_own": {
+        "mean": 4.554181143807362,
+        "std": 1.4804574586044525
+      },
+      "test_coverage": {
+        "mean": 94.90825688073394,
+        "std": 2.391268168619885
+      },
+      "test_price_rmse_usd": {
+        "mean": 3.813500090601779,
+        "std": 0.4922705548499881
+      },
+      "viol_butterfly": {
+        "mean": 0.08600000000000001,
+        "std": 0.06348228099241551
+      },
+      "viol_calendar": {
+        "mean": 0.364,
+        "std": 0.8139287438099235
+      },
+      "viol_bull_upper": {
+        "mean": 1.444,
+        "std": 0.18981570008826984
+      },
+      "viol_bull_lower": {
+        "mean": 0.752,
+        "std": 0.4236980056596915
+      },
+      "viol_price_bound": {
+        "mean": 5.058000000000001,
+        "std": 1.1642894829036292
+      },
+      "viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "ext_viol_butterfly": {
+        "mean": 17.91,
+        "std": 13.169198912614236
+      },
+      "ext_viol_calendar": {
+        "mean": 7.636,
+        "std": 7.335252551889403
+      },
+      "ext_viol_bull_upper": {
+        "mean": 24.902,
+        "std": 6.837248715675042
+      },
+      "ext_viol_bull_lower": {
+        "mean": 1.7559999999999998,
+        "std": 1.8641968780147657
+      },
+      "ext_viol_price_bound": {
+        "mean": 8.830000000000002,
+        "std": 4.39745380873978
+      },
+      "ext_viol_price_upper": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    }
+  },
+  "smiles": {
+    "Quadratic": {
+      "iv_rmse": 0.44795583747867135,
+      "iv_rmse_own": 0.40104013114243475,
+      "coverage": 100.0,
+      "price_rmse_usd": 0.8420755514214981
+    },
+    "SVI": {
+      "iv_rmse": 0.41063268222062055,
+      "iv_rmse_own": 0.389810269080839,
+      "coverage": 100.0,
+      "price_rmse_usd": 0.8152745388925947
     }
   }
 }

@@ -6,7 +6,8 @@ would compare different quotes. So:
 
   - IV RMSE is computed on the COMMON MASK: quotes where the market and every model in the
     comparison have an implied vol. All models are scored on exactly the same quotes.
-  - Coverage reports the share of quotes each model can price in implied vol.
+  - Coverage reports the share of quotes each model can price in implied vol, and iv_rmse_own
+    the IV RMSE over all of those quotes (only comparable between models with equal coverage).
   - Price RMSE in dollars per share covers ALL quotes, so no failure is dropped silently.
 """
 from pathlib import Path
@@ -38,7 +39,7 @@ def smile_prices(iv: np.ndarray, df: pd.DataFrame) -> np.ndarray:
 
 def random_split_networks() -> dict[str, Path]:
     """Every network trained on the random split: the shipped seed-42 pair and models/seeds/*."""
-    paths = {"pinn_seed42": MODEL_DIR / "pinn_spy_surface.pth", "baseline_seed42": MODEL_DIR / "baseline_spy_surface.pth"}
+    paths = {f"{v}_seed42": MODEL_DIR / f"{v}_spy_surface.pth" for v in ("baseline", "pinn", "pinn_hard")}
     paths.update({p.stem: p for p in sorted((MODEL_DIR / "seeds").glob("*.pth"))})
     return {k: p for k, p in paths.items() if p.exists()}
 
@@ -55,6 +56,7 @@ def score(ivs: dict, prices: dict, df: pd.DataFrame, iv_mkt: np.ndarray, mask: n
     for name, iv in ivs.items():
         out[name] = {
             "iv_rmse": rmse_pts((iv - iv_mkt)[mask]),
+            "iv_rmse_own": rmse_pts((iv - iv_mkt)[np.isfinite(iv) & np.isfinite(iv_mkt)]),
             "coverage": float(np.mean(np.isfinite(iv) & np.isfinite(iv_mkt)) * 100.0),
             "price_rmse_usd": float(np.sqrt(np.mean(((prices[name] - c_mkt) * spot) ** 2))),
         }
