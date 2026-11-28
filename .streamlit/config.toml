@@ -13,7 +13,8 @@ font = "IBM Plex Sans:https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wgh
 headingFont = "IBM Plex Serif:https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@500;600&display=swap"
 codeFont = "IBM Plex Mono:https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap"
 headingFontWeights = [600, 600, 500, 500, 500, 500]
-headingFontSizes = ["2.1rem", "1.5rem", "1.2rem", "1.05rem", "1rem", "0.95rem"]
+headingFontSizes = ["1.6rem", "1.4rem", "1.2rem", "1.05rem", "1rem", "0.95rem"]
+metricValueFontSize = "1.6rem"
 dataframeHeaderBackgroundColor = "#F2F0EA"
 
 [client]
