@@ -3,62 +3,99 @@ import numpy as np
 import pandas as pd
 import torch
 
-from scripts.sanity_test import run_sanity_test
-from src.loss_functions import compute_pinn_loss, get_derivatives
+from scripts.sanity_test import VOL, recovered_vol
+from src.bs_utils import bs_call_norm, implied_vol
+from src.config import Q_DIV, R_RATE
+from src.loss_functions import calculate_penalties, get_derivatives
 from src.pinn_model import OptionPricingPINN
-from src.train import Q_DIV, R_RATE, bs_call_norm, invert_iv, split_quotes, train
+from src.surface import derivatives, local_vol, residuals, split_quotes
+from src.train import parse_variant, train_model
 
 
-def synthetic_quotes(n: int = 100, seed: int = 0) -> pd.DataFrame:
+def synthetic_quotes(n: int = 120, seed: int = 0) -> pd.DataFrame:
+    """Black-Scholes prices with a small smile, on a random (T, m) cloud."""
     rng = np.random.default_rng(seed)
-    t = rng.uniform(0.05, 1.0, n)
+    T = rng.uniform(0.05, 1.0, n)
     m = rng.uniform(0.85, 1.15, n)
-    price = [bs_call_norm(0.2, mi, ti) for mi, ti in zip(m, t)]
-    return pd.DataFrame({"T": t, "moneyness": m, "normalized_price": price})
+    iv = 0.2 + 0.3 * (m - 1.0) ** 2
+    return pd.DataFrame({"T": T, "moneyness": m, "normalized_price": bs_call_norm(iv, m, T)})
 
 
-def test_loss_components_are_non_negative():
+def test_penalties_are_non_negative():
     torch.manual_seed(0)
-    df = synthetic_quotes()
-    x = torch.tensor(df[["T", "moneyness"]].values, dtype=torch.float32)
-    y = torch.tensor(df[["normalized_price"]].values, dtype=torch.float32)
-    colloc = torch.rand(200, 2) * torch.tensor([0.95, 0.3]) + torch.tensor([0.05, 0.85])
-    _, parts = compute_pinn_loss(OptionPricingPINN(hidden_dim=16, num_layers=2), x, y, colloc)
-    for name, value in parts.items():
-        assert value >= 0.0, name
+    x = (torch.rand(300, 2) * torch.tensor([0.95, 0.3]) + torch.tensor([0.05, 0.85])).requires_grad_(True)
+    c = OptionPricingPINN()(x)
+    for p in calculate_penalties(c, x, *get_derivatives(c, x)):
+        assert p.item() >= 0.0
+
+
+def test_penalties_vanish_on_an_arbitrage_free_surface():
+    x = torch.tensor([[0.3, 0.9], [0.5, 1.0], [1.0, 1.1]], dtype=torch.float64, requires_grad=True)
+    T, m = x[:, 0:1], x[:, 1:2]
+    sq = 0.2 * torch.sqrt(T)
+    d1 = (-torch.log(m) + (R_RATE - Q_DIV + 0.02) * T) / sq
+    cdf = lambda v: 0.5 * (1 + torch.erf(v / np.sqrt(2)))
+    c = torch.exp(-Q_DIV * T) * cdf(d1) - m * torch.exp(-R_RATE * T) * cdf(d1 - sq)
+    for p in calculate_penalties(c, x, *get_derivatives(c, x)):
+        assert p.item() < 1e-12
 
 
 def test_derivatives_match_analytic_function():
     # c = T * m^3  ->  dc/dT = m^3, dc/dm = 3 T m^2, d2c/dm2 = 6 T m
     x = torch.tensor([[0.5, 1.1], [1.0, 0.9]], dtype=torch.float64, requires_grad=True)
-    t, m = x[:, 0:1], x[:, 1:2]
-    dc_dt, dc_dm, d2c_dm2 = get_derivatives(t * m**3, x)
-    torch.testing.assert_close(dc_dt, m**3)
-    torch.testing.assert_close(dc_dm, 3 * t * m**2)
-    torch.testing.assert_close(d2c_dm2, 6 * t * m)
+    T, m = x[:, 0:1], x[:, 1:2]
+    c_T, c_m, c_mm = get_derivatives(T * m ** 3, x)
+    torch.testing.assert_close(c_T, m ** 3)
+    torch.testing.assert_close(c_m, 3 * T * m ** 2)
+    torch.testing.assert_close(c_mm, 6 * T * m)
 
 
-def test_split_has_no_overlap_and_covers_everything():
+def test_split_has_no_overlap_and_is_fixed():
     df = synthetic_quotes()
-    for seed in (42, 7):
-        df_train, df_test = split_quotes(df, seed)
-        assert set(df_train.index).isdisjoint(df_test.index)
-        assert len(df_train) + len(df_test) == len(df)
-    # different seeds give different splits (the seed audit relies on this)
-    assert not split_quotes(df, 42)[0].index.equals(split_quotes(df, 7)[0].index)
+    df_train, df_test = split_quotes(df)
+    assert set(df_train.index).isdisjoint(df_test.index)
+    assert len(df_train) + len(df_test) == len(df)
+    assert split_quotes(df)[1].index.equals(df_test.index)
 
 
-def test_train_runs_on_a_given_split():
-    df_train, _ = split_quotes(synthetic_quotes(), 1)
-    model = train(df_train, is_pinn=True, epochs=2, seed=1, n_colloc=50)
-    assert isinstance(model, OptionPricingPINN)
+def test_init_seed_changes_weights_but_training_is_deterministic():
+    df = synthetic_quotes()
+    a = train_model("pinn", seed=0, epochs=2, n_col=50, log_every=0, df=df)
+    b = train_model("pinn", seed=0, epochs=2, n_col=50, log_every=0, df=df)
+    c = train_model("pinn", seed=1, epochs=2, n_col=50, log_every=0, df=df)
+    assert torch.equal(a.net[0].weight, b.net[0].weight)
+    assert not torch.equal(a.net[0].weight, c.net[0].weight)
 
 
-def test_iv_inversion_round_trip():
-    c = bs_call_norm(0.25, 1.05, 0.5, R_RATE, Q_DIV)
-    assert abs(invert_iv(c, 1.05, 0.5, R_RATE, Q_DIV) - 0.25) < 1e-6
+def test_variant_names():
+    assert parse_variant("pinn_wide_vega") == {"penalties": True, "wide": True, "vega": True}
+    assert parse_variant("baseline") == {"penalties": False, "wide": False, "vega": False}
 
 
-def test_dupire_formula_recovers_black_scholes_vol():
-    # Checks the autograd Dupire formula on an analytic BS price, not on a trained network.
-    assert run_sanity_test() == 0
+def test_implied_vol_round_trip():
+    c = bs_call_norm(0.25, 1.05, 0.5)
+    assert abs(implied_vol(c, 1.05, 0.5) - 0.25) < 1e-8
+    assert np.isnan(implied_vol(0.0, 1.05, 0.5))  # at or below intrinsic: no implied vol
+
+
+def test_residuals_flag_a_concave_slice():
+    m = np.linspace(0.9, 1.1, 5)
+    T = np.full_like(m, 0.5)
+    res = residuals(T, m, c=np.full_like(m, 0.05), c_T=np.zeros_like(m), c_m=np.zeros_like(m), c_mm=-np.ones_like(m))
+    assert (res["butterfly"] < 0).all()
+
+
+def test_local_vol_masks_invalid_nodes():
+    m = np.ones(2)
+    sigma = local_vol(m, c=np.full(2, 0.05), c_T=np.array([0.01, -0.01]), c_m=np.zeros(2), c_mm=np.full(2, 0.5))
+    assert np.isfinite(sigma[0]) and np.isnan(sigma[1])  # negative numerator -> masked, not clipped
+
+
+def test_dupire_recovers_black_scholes_vol():
+    # The formula on an analytic BS price, not a trained network.
+    assert np.nanmax(np.abs(recovered_vol() - VOL)) < 1e-6
+
+
+def test_derivatives_helper_shapes():
+    out = derivatives(OptionPricingPINN(), np.array([0.2, 0.5]), np.array([0.95, 1.05]))
+    assert all(a.shape == (2,) for a in out)

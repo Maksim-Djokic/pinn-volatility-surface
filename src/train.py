@@ -6,8 +6,8 @@ Variant names are composed from:  baseline | pinn   [_wide]  [_vega]
     _wide      collocation points cover m in [0.6, 1.5] instead of the quoted strike range
     _vega      data loss weighted by 1/vega^2 (approximately an implied-vol-space loss)
 
-Defaults reproduce the original script: `python src/train.py` trains `baseline` and `pinn`
-with init seed 42 and train/test split seed 42, and writes models/*_spy_surface.pth.
+Defaults: `python -m src.train` (from the repo root) trains `baseline` and `pinn` with init
+seed 42 and split seed 42, and writes models/*_spy_surface.pth, the checkpoints the app loads.
 
 IMPORTANT: the train/test split is controlled by --split-seed and is independent of the
 initialization seed. Keep it fixed (42) so every model is evaluated on the same test quotes
@@ -16,22 +16,16 @@ that app.py shows.
 import argparse
 import os
 import random
-import sys
 
 import numpy as np
 import pandas as pd
 import torch
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bs_utils import implied_vol, vega_norm  # noqa: E402
-from loss_functions import calculate_penalties, data_loss, get_derivatives  # noqa: E402
-from pinn_model import OptionPricingPINN  # noqa: E402
-
-CSV_PATH = "data/options_cache/spy_cleaned.csv"
-SPLIT_FRAC = 0.80
-SPLIT_SEED = 42
-LAMBDAS = {"fly": 10.0, "cal": 2.0, "bull": 1.0, "bounds": 10.0}
-WIDE_M_RANGE = (0.6, 1.5)
+from src.bs_utils import implied_vol, vega_norm
+from src.config import CSV_PATH, LAMBDAS, MODEL_DIR, SPLIT_SEED, WIDE_M_RANGE
+from src.loss_functions import calculate_penalties, data_loss, get_derivatives
+from src.pinn_model import OptionPricingPINN
+from src.surface import split_quotes
 
 
 def set_seed(seed):
@@ -80,7 +74,7 @@ def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=4000, lr=3e-3, n
     set_seed(seed)
     if df is None:
         df = pd.read_csv(CSV_PATH)
-    df_train = df.sample(frac=SPLIT_FRAC, random_state=split_seed)
+    df_train, _ = split_quotes(df, split_seed)  # test prices never enter training
 
     X_tr = torch.tensor(df_train[["T", "moneyness"]].values, dtype=torch.float32, requires_grad=True)
     y_tr = torch.tensor(df_train["normalized_price"].values, dtype=torch.float32).unsqueeze(1)
@@ -92,6 +86,8 @@ def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=4000, lr=3e-3, n
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
 
+    # Collocation box = the quoted (T, m) range of the whole snapshot. It uses test inputs
+    # (T, m) but never test prices.
     T_lo, T_hi = float(df["T"].min()), float(df["T"].max())
     m_lo, m_hi = WIDE_M_RANGE if cfg["wide"] else (float(df["moneyness"].min()), float(df["moneyness"].max()))
 
@@ -150,18 +146,17 @@ def main():
     ap.add_argument("--n-collocation", type=int, default=2000)
     ap.add_argument("--vega-floor", type=float, default=0.05)
     ap.add_argument("--log-every", type=int, default=500)
-    ap.add_argument("--out-dir", default="models")
+    ap.add_argument("--out-dir", default=str(MODEL_DIR))
     args = ap.parse_args()
 
     df = pd.read_csv(CSV_PATH)
     for variant in args.variants:
         model = train_model(variant, args.seed, args.split_seed, args.epochs, args.lr,
                             args.n_collocation, args.vega_floor, args.log_every, df)
-        stem = {"baseline": "baseline", "pinn": "pinn"}.get(variant, variant)
         cfg = make_config(variant, args.seed, args.split_seed, args.epochs, args.lr,
                           args.n_collocation, args.vega_floor)
-        save_model(model, os.path.join(args.out_dir, f"{stem}_spy_surface.pth"), cfg)
-        print(f"saved {stem}_spy_surface.pth")
+        save_model(model, os.path.join(args.out_dir, f"{variant}_spy_surface.pth"), cfg)
+        print(f"saved {variant}_spy_surface.pth")
 
 
 if __name__ == "__main__":

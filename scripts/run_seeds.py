@@ -12,72 +12,29 @@ as the app. Seeds therefore capture initialization and collocation-sampling nois
 not split-to-split variance.
 
 Examples (from the repo root):
-    python scripts/run_seeds.py                          # baseline + pinn, seeds 0-4
-    python scripts/run_seeds.py --variants baseline pinn pinn_wide pinn_vega --seeds 0 1 2 3 4
-    python scripts/run_seeds.py --resume                 # skip (variant, seed) pairs already done
+    python -m scripts.run_seeds                          # baseline + pinn, seeds 0-4
+    python -m scripts.run_seeds --variants baseline pinn pinn_wide pinn_vega --seeds 0 1 2 3 4
+    python -m scripts.run_seeds --resume                 # skip (variant, seed) pairs already done
 """
 import argparse
 import json
-import os
-import sys
 import time
 
 import numpy as np
 import pandas as pd
-import torch
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, ROOT)
-sys.path.insert(0, os.path.join(ROOT, "src"))
-from bs_utils import R_RATE, Q_DIV, implied_vol  # noqa: E402
-from train import SPLIT_FRAC, SPLIT_SEED, WIDE_M_RANGE, make_config, save_model, train_model  # noqa: E402
+from src.config import ATM_BAND, CSV_PATH, GRID_N, MODEL_DIR, RESULTS_DIR, SPLIT_SEED, TOL, WIDE_M_RANGE
+from src.surface import market_iv, model_iv, split_quotes, violation_rates
+from src.train import make_config, save_model, train_model
 
-CSV_PATH = os.path.join(ROOT, "data", "options_cache", "spy_cleaned.csv")
-OUT_JSON = os.path.join(ROOT, "results", "seed_results.json")
-OUT_CSV = os.path.join(ROOT, "results", "seed_results.csv")
-SEED_MODEL_DIR = os.path.join(ROOT, "models", "seeds")
-TOL = 1e-6
-ATM_BAND = 0.05
-GRID_N = 100
+OUT_JSON = RESULTS_DIR / "seed_results.json"
+OUT_CSV = RESULTS_DIR / "seed_results.csv"
+SEED_MODEL_DIR = MODEL_DIR / "seeds"
 BUCKETS = [("T<=0.25", 0.0, 0.25), ("0.25<T<=0.75", 0.25, 0.75), ("T>0.75", 0.75, 1e9)]
-
-
-def derivatives(model, T_np, m_np):
-    with torch.enable_grad():
-        x = torch.tensor(np.column_stack([T_np.ravel(), m_np.ravel()]), dtype=torch.float32, requires_grad=True)
-        c = model(x)
-        g = torch.autograd.grad(c, x, grad_outputs=torch.ones_like(c), create_graph=True)[0]
-        c_T, c_m = g[:, 0:1], g[:, 1:2]
-        c_mm = torch.autograd.grad(c_m, x, grad_outputs=torch.ones_like(c_m))[0][:, 1:2]
-    f = lambda t: t.detach().numpy().ravel()
-    return f(c), f(c_T), f(c_m), f(c_mm)
-
-
-def violation_rates(model, T_lo, T_hi, m_lo, m_hi, n=GRID_N):
-    """Percent of grid nodes whose constraint residual is below -TOL (same definitions as app.py)."""
-    T_mesh, m_mesh = np.meshgrid(np.linspace(T_lo, T_hi, n), np.linspace(m_lo, m_hi, n))
-    T, m = T_mesh.ravel(), m_mesh.ravel()
-    c, c_T, c_m, c_mm = derivatives(model, T, m)
-    lower = np.maximum(0.0, np.exp(-Q_DIV * T) - m * np.exp(-R_RATE * T))
-    res = {
-        "butterfly": c_mm,
-        "calendar": c_T + Q_DIV * c + (R_RATE - Q_DIV) * m * c_m,
-        "bull_upper": -c_m,
-        "bull_lower": c_m + np.exp(-R_RATE * T),
-        "price_bound": c - lower,
-    }
-    return {k: float((v < -TOL).mean() * 100.0) for k, v in res.items()}
 
 
 def rmse_pts(err):
     return float(np.sqrt(np.mean(err ** 2)) * 100.0) if len(err) else float("nan")
-
-
-def model_iv(model, d):
-    x = torch.tensor(d[["T", "moneyness"]].values, dtype=torch.float32)
-    with torch.no_grad():
-        c = model(x).numpy().ravel()
-    return np.array([implied_vol(ci, mi, Ti) for ci, mi, Ti in zip(c, d["moneyness"], d["T"])])
 
 
 def evaluate(model, df_train, df_test, iv_mkt_train, iv_mkt_test, T_lo, T_hi, m_lo, m_hi):
@@ -127,22 +84,18 @@ def main():
     args = ap.parse_args()
 
     df = pd.read_csv(CSV_PATH)
-    df_train = df.sample(frac=SPLIT_FRAC, random_state=SPLIT_SEED)
-    df_test = df.drop(df_train.index)
-    iv_mkt_train = np.array([implied_vol(c, m, T) for c, m, T in
-                             zip(df_train["normalized_price"], df_train["moneyness"], df_train["T"])])
-    iv_mkt_test = np.array([implied_vol(c, m, T) for c, m, T in
-                            zip(df_test["normalized_price"], df_test["moneyness"], df_test["T"])])
+    df_train, df_test = split_quotes(df)
+    iv_mkt_train, iv_mkt_test = market_iv(df_train), market_iv(df_test)
     T_lo, T_hi = float(df["T"].min()), float(df["T"].max())
     m_lo, m_hi = float(df["moneyness"].min()), float(df["moneyness"].max())
 
     runs = []
-    if args.resume and os.path.exists(OUT_JSON):
+    if args.resume and OUT_JSON.exists():
         with open(OUT_JSON) as fh:
             runs = json.load(fh).get("runs", [])
     done = {(r["variant"], r["seed"]) for r in runs}
 
-    os.makedirs(os.path.dirname(OUT_JSON), exist_ok=True)
+    OUT_JSON.parent.mkdir(exist_ok=True)
     for variant in args.variants:
         for seed in args.seeds:
             if (variant, seed) in done:
@@ -156,7 +109,7 @@ def main():
             runs.append(row)
             if not args.no_save_models:
                 cfg = make_config(variant, seed, SPLIT_SEED, args.epochs, 3e-3, 2000, args.vega_floor)
-                save_model(model, os.path.join(SEED_MODEL_DIR, f"{variant}_seed{seed}.pth"), cfg)
+                save_model(model, SEED_MODEL_DIR / f"{variant}_seed{seed}.pth", cfg)
             with open(OUT_JSON, "w") as fh:  # written after every run so a crash loses nothing
                 json.dump({"config": {"split_seed": SPLIT_SEED, "epochs": args.epochs, "grid_n": GRID_N,
                                       "tol": TOL, "extended_m_range": list(WIDE_M_RANGE)},

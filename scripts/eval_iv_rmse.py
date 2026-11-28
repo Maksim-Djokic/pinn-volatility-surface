@@ -1,8 +1,7 @@
 """Offline evaluation: held-out implied-vol RMSE for the PINN, the baseline MLP and a
 per-expiry quadratic baseline, all scored on the same quotes.
 
-Writes results/results.json, which app.py reads. Keys this script does not produce
-(for example "five_seed_mean_test_iv_rmse") are preserved.
+Writes results/results.json, which app.py reads.
 
 Reported:
   - IV RMSE (vol pts) on train and test, overall / ATM / wings / by maturity bucket
@@ -11,74 +10,21 @@ Reported:
   - butterfly and calendar violations of the per-expiry quadratic baseline
 
 Usage (from the repo root):
-    python scripts/eval_iv_rmse.py
+    python -m scripts.eval_iv_rmse
 """
 import json
-import os
-import sys
 
 import numpy as np
 import pandas as pd
-import torch
-from scipy.optimize import brentq
-from scipy.stats import norm
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, ROOT)
-from src.pinn_model import OptionPricingPINN  # noqa: E402
+from src.bs_utils import bs_call_norm
+from src.config import ATM_BAND, CSV_PATH, MODEL_DIR, Q_DIV as Q, R_RATE as R, RESULTS_DIR, TOL
+from src.surface import load_model, market_iv, model_iv, split_quotes
 
-R, Q = 0.043, 0.012
-SPLIT_FRAC, SPLIT_SEED = 0.80, 42  # must match training and app.py
-ATM_BAND = 0.05                    # |m - 1| <= 5% counts as "ATM"
 N_BOOT = 2000
-TOL = 1e-6
-
 BUCKETS = [("T<=0.25", 0.0, 0.25), ("0.25<T<=0.75", 0.25, 0.75), ("T>0.75", 0.75, 1e9)]
-
-CSV_PATH = os.path.join(ROOT, "data", "options_cache", "spy_cleaned.csv")
-MODEL_PATHS = {
-    "PINN": os.path.join(ROOT, "models", "pinn_spy_surface.pth"),
-    "Baseline": os.path.join(ROOT, "models", "baseline_spy_surface.pth"),
-}
-OUT_PATH = os.path.join(ROOT, "results", "results.json")
-
-
-def bs_call_norm(iv, m, T):
-    """Normalized BS call c = C/S0 with strike m = K/S0 (vectorized)."""
-    sq = iv * np.sqrt(T)
-    d1 = (-np.log(m) + (R - Q + 0.5 * iv ** 2) * T) / sq
-    d2 = d1 - sq
-    return np.exp(-Q * T) * norm.cdf(d1) - m * np.exp(-R * T) * norm.cdf(d2)
-
-
-def implied_vol(c_norm, m, T):
-    """Black-Scholes implied vol (decimal) from a normalized call price; NaN if undefined."""
-    intrinsic = max(0.0, np.exp(-Q * T) - m * np.exp(-R * T))
-    if not np.isfinite(c_norm) or c_norm <= intrinsic or c_norm <= 0:
-        return np.nan
-    try:
-        return brentq(lambda v: bs_call_norm(v, m, T) - c_norm, 1e-4, 3.0)
-    except (ValueError, RuntimeError):
-        return np.nan
-
-
-def load_model(path):
-    try:
-        ckpt = torch.load(path, map_location="cpu", weights_only=False)
-    except TypeError:
-        ckpt = torch.load(path, map_location="cpu")
-    state = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
-    model = OptionPricingPINN()
-    model.load_state_dict(state)
-    model.eval()
-    return model
-
-
-def model_iv(model, df):
-    x = torch.tensor(df[["T", "moneyness"]].values, dtype=torch.float32)
-    with torch.no_grad():
-        c = model(x).numpy().ravel()
-    return np.array([implied_vol(ci, mi, Ti) for ci, mi, Ti in zip(c, df["moneyness"], df["T"])])
+MODEL_PATHS = {"PINN": MODEL_DIR / "pinn_spy_surface.pth", "Baseline": MODEL_DIR / "baseline_spy_surface.pth"}
+OUT_PATH = RESULTS_DIR / "results.json"
 
 
 def fit_quadratics(df_train):
@@ -175,12 +121,11 @@ def paired_bootstrap(err_a, err_b, n_boot=N_BOOT, seed=0):
 def main():
     df = pd.read_csv(CSV_PATH)
     # Split the FULL dataset first, exactly as the app does, then invert IVs.
-    df_train = df.sample(frac=SPLIT_FRAC, random_state=SPLIT_SEED)
-    df_test = df.drop(df_train.index)
+    df_train, df_test = split_quotes(df)
     splits = (("train", df_train), ("test", df_test))
 
     for _, d in splits:
-        d["market_iv"] = [implied_vol(c, m, T) for c, m, T in zip(d["normalized_price"], d["moneyness"], d["T"])]
+        d["market_iv"] = market_iv(d)
 
     models = {k: load_model(v) for k, v in MODEL_PATHS.items()}
     fits = fit_quadratics(df_train)
@@ -224,14 +169,9 @@ def main():
         "note": "95% CI over resampled test quotes, vol pts. Does not capture training-seed variance.",
     }
 
-    os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
-    merged = {}
-    if os.path.exists(OUT_PATH):
-        with open(OUT_PATH) as fh:
-            merged = json.load(fh)
-    merged.update(results)
+    OUT_PATH.parent.mkdir(exist_ok=True)
     with open(OUT_PATH, "w") as fh:
-        json.dump(merged, fh, indent=2)
+        json.dump(results, fh, indent=2)
 
     meta = results["meta"]
     print(f"Scored quotes (IV defined for market and all three models): "

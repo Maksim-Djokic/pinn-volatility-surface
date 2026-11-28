@@ -3,8 +3,7 @@ import numpy as np
 from scipy.optimize import brentq
 from scipy.stats import norm
 
-R_RATE = 0.043
-Q_DIV = 0.012
+from src.config import Q_DIV, R_RATE
 
 
 def bs_call_norm(iv, m, T, r=R_RATE, q=Q_DIV):

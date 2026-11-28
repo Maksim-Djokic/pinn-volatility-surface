@@ -1,26 +1,31 @@
 """Black-Scholes recovery test for the autograd Dupire extraction.
 
 Feeds an exact Black-Scholes call surface (constant vol) through the same derivative and
-Dupire formulas the app uses. If the formulas are right, the recovered local vol equals the
-input vol up to numerical error. Runs in float64, because second derivatives in float32
-can miss a tight tolerance.
+local-vol functions the app uses (src.surface.derivatives and src.surface.local_vol). If they
+are right, the recovered local vol equals the input vol up to numerical error. Runs in
+float64, because second derivatives in float32 can miss a tight tolerance.
 
-Usage:
-    python scripts/sanity_test.py
+This checks the formula and the autograd code, not a trained network.
+
+Usage (from the repo root):
+    python -m scripts.sanity_test
 """
 import sys
 
 import numpy as np
 import torch
 
-VOL, R, Q = 0.20, 0.043, 0.012
+from src.config import Q_DIV, R_RATE
+from src.surface import derivatives, local_vol
+
+VOL = 0.20
 TOL = 1e-6
 
 
 class AnalyticalBS(torch.nn.Module):
     """Normalized BS call c = C/S0 as a function of x = [T, m], m = K/S0."""
 
-    def __init__(self, vol=VOL, r=R, q=Q):
+    def __init__(self, vol=VOL, r=R_RATE, q=Q_DIV):
         super().__init__()
         self.vol, self.r, self.q = vol, r, q
 
@@ -33,32 +38,24 @@ class AnalyticalBS(torch.nn.Module):
         return torch.exp(-self.q * T) * cdf(d1) - m * torch.exp(-self.r * T) * cdf(d2)
 
 
+def recovered_vol():
+    T_mesh, m_mesh = np.meshgrid(np.linspace(0.1, 1.0, 50), np.linspace(0.8, 1.2, 50))
+    T, m = T_mesh.ravel(), m_mesh.ravel()
+    c, c_T, c_m, c_mm = derivatives(AnalyticalBS().double(), T, m, dtype=torch.float64)
+    return local_vol(m, c, c_T, c_m, c_mm)
+
+
 def main():
-    dt = torch.float64
-    T_mesh, m_mesh = torch.meshgrid(
-        torch.linspace(0.1, 1.0, 50, dtype=dt), torch.linspace(0.8, 1.2, 50, dtype=dt), indexing="ij"
-    )
-    x = torch.cat([T_mesh.reshape(-1, 1), m_mesh.reshape(-1, 1)], dim=1).requires_grad_(True)
-
-    c = AnalyticalBS()(x)
-    g = torch.autograd.grad(c, x, torch.ones_like(c), create_graph=True)[0]
-    c_T, c_m = g[:, 0:1], g[:, 1:2]
-    c_mm = torch.autograd.grad(c_m, x, torch.ones_like(c_m))[0][:, 1:2]
-
-    m = x[:, 1:2]
-    num = 2.0 * (c_T + Q * c + (R - Q) * m * c_m)
-    den = m ** 2 * c_mm
-    vol = torch.sqrt(num / den)
-
-    n_nan = int(torch.isnan(vol).sum())
-    err = (vol - VOL).abs()
-    print("=== Black-Scholes Dupire recovery (float64) ===")
+    vol = recovered_vol()
+    n_nan = int(np.isnan(vol).sum())
+    err = np.abs(vol - VOL)
+    print("=== Black-Scholes Dupire recovery (float64, 50 x 50 grid) ===")
     print(f"Input vol          : {VOL:.6f}")
-    print(f"Recovered mean     : {vol.nanmean().item():.6f}")
-    print(f"Max abs error      : {err.max().item():.3e}")
+    print(f"Recovered mean     : {np.nanmean(vol):.6f}")
+    print(f"Max abs error      : {np.nanmax(err):.3e}")
     print(f"NaN nodes          : {n_nan}")
 
-    if n_nan == 0 and err.max().item() < TOL:
+    if n_nan == 0 and np.nanmax(err) < TOL:
         print("PASSED")
         return 0
     print("FAILED")
