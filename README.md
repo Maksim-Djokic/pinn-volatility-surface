@@ -9,7 +9,7 @@ A neural network fitted to one day of SPY option quotes (2,179 quotes, 19 expiri
 
 - **Arbitrage.** The penalties cut negative risk-neutral density from 29.97% to 0.25% of the quoted (T, m) grid, and Dupire local vol becomes defined on 100% of the grid instead of 72% (seed-42 checkpoints).
 - **Fit.** Soft penalties do not buy accuracy: 2.45 vs 2.23 vol points for the unpenalized network, against 0.41 for a per-expiry SVI fit.
-- **Hard constraint.** Building the price floor into the network output closes most of that gap. It scores 0.46 vol points (quadratic 0.45, SVI 0.41) on the common quotes, with the lowest price error of any model ($0.70 vs $0.82 for SVI). On every test quote SVI's error is still less than half of it (0.39 vs 0.91), and its local vol shows an artifact along the forward.
+- **Hard constraint.** Building the price floor into the network output closes most of that gap. It scores 0.46 vol points (quadratic 0.45, SVI 0.41) on the common quotes, with the lowest price error of any model ($0.70 vs $0.82 for SVI), and on six expiries it never saw it scores 0.44, level with interpolating the quadratic. On every test quote SVI's error is still less than half of it (0.39 vs 0.91), and its local vol shows an artifact along the forward.
 
 ![Dupire local volatility of the three shipped networks](docs/local_vol.png)
 
