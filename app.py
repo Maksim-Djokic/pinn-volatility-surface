@@ -15,7 +15,7 @@ from plotly.subplots import make_subplots
 from src.bs_utils import implied_vol
 from src.config import (CSV_PATH, GRID_N, LAMBDAS, MODEL_DIR, Q_DIV, R_RATE, RESULTS_DIR, SPLIT_FRAC,
                         SPLIT_SEED, TOL, WIDE_M_RANGE)
-from src.quadratic import fit_quadratics, quadratic_iv
+from src.smiles import fit_quadratics, smile_iv as quadratic_iv
 from src.surface import (derivatives, grid, load_model, local_vol, market_iv, model_iv, residuals, split_quotes,
                          violation_rates)
 

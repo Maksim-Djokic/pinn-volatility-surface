@@ -24,7 +24,7 @@ import pandas as pd
 
 from scripts.eval_iv_rmse import rmse_pts
 from src.config import CSV_PATH, RESULTS_DIR
-from src.quadratic import fit_quadratics, interpolated_iv
+from src.smiles import fit_quadratics, interpolated_iv
 from src.surface import market_iv, model_iv
 from src.train import train_model
 

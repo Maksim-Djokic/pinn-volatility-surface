@@ -102,9 +102,9 @@ def test_derivatives_helper_shapes():
 
 
 def test_quadratic_fits_an_exact_quadratic_smile_and_interpolates_flat_vol():
-    from src.quadratic import fit_quadratics, interpolated_iv, quadratic_iv
+    from src.smiles import fit_quadratics, interpolated_iv, smile_iv as quadratic_iv
 
-    m = np.linspace(0.85, 1.15, 9)
+    m = np.linspace(0.85, 1.15, 9)  # >= 5 strikes per expiry are needed for a fit
     rows = [{"T": T, "moneyness": mi, "market_iv": np.sqrt(0.04 + 0.5 * (mi - 1) ** 2)} for T in (0.25, 0.5) for mi in m]
     df = pd.DataFrame(rows)
     fits = fit_quadratics(df)
@@ -169,3 +169,13 @@ def test_hard_floor_holds_by_construction():
     lower = np.maximum(0.0, np.exp(-Q_DIV * T) - m * np.exp(-R_RATE * T))
     assert (c > lower).all()
     assert parse_variant("pinn_hard")["hard"]
+
+
+def test_svi_recovers_an_exact_svi_smile():
+    from src.smiles import fit_svi, smile_iv, svi_total_variance
+
+    T, params = 0.5, (0.01, 0.1, -0.6, 0.02, 0.1)
+    m = np.linspace(0.82, 1.18, 25)
+    k = np.log(m) - (R_RATE - Q_DIV) * T
+    df = pd.DataFrame({"T": T, "moneyness": m, "market_iv": np.sqrt(svi_total_variance(params, k) / T)})
+    np.testing.assert_allclose(smile_iv(fit_svi(df), df), df["market_iv"], atol=1e-5)

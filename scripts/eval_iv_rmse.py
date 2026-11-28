@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import ATM_BAND, CSV_PATH, MODEL_DIR, RESULTS_DIR
-from src.quadratic import fit_quadratics, quadratic_arbitrage, quadratic_iv
+from src.smiles import fit_quadratics, smile_arbitrage as quadratic_arbitrage, smile_iv as quadratic_iv
 from src.surface import load_model, market_iv, model_iv, split_quotes
 
 N_BOOT = 2000
