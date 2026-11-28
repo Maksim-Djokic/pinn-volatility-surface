@@ -1,762 +1,395 @@
-# app.py
+"""Streamlit app: results, arbitrage audit and Dupire local vol for the SPY surface models.
+
+Run from the repo root:  streamlit run app.py
+Numbers in the Results tab are read from results/*.json (written by the scripts); the slice
+explorer, grid audit and surfaces are recomputed here from the shipped seed-42 checkpoints.
+"""
 import json
-import os
-import sys
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-import streamlit.components.v1 as components
-import torch
 from plotly.subplots import make_subplots
-from scipy.optimize import brentq
-from scipy.stats import norm
 
-sys.path.append(os.path.abspath(os.path.dirname(__file__)))
-from src.pinn_model import OptionPricingPINN  # noqa: E402
+from src.bs_utils import implied_vol
+from src.config import (CSV_PATH, GRID_N, LAMBDAS, MODEL_DIR, Q_DIV, R_RATE, RESULTS_DIR, SPLIT_FRAC,
+                        SPLIT_SEED, TOL, WIDE_M_RANGE)
+from src.quadratic import fit_quadratics, quadratic_iv
+from src.surface import (derivatives, grid, load_model, local_vol, market_iv, model_iv, residuals, split_quotes,
+                         violation_rates)
 
-# =============================================================================
-# CONFIGURATION
-# =============================================================================
-R_RATE = 0.043   # 3-month US Treasury yield
-Q_DIV = 0.012    # S&P 500 continuous dividend yield
+DUPIRE_T_MIN = 0.10      # dc/dT and quote density are unreliable at the shortest expiries
+SIGMA_COLOR_MAX = 0.6   # local-vol colour scale saturates here; the share above is reported
 
-# Penalty weights used in training (src/train.py). Keep in sync.
-LAMBDAS = {"fly": 10.0, "cal": 2.0, "bull": 1.0, "bounds": 10.0}
-
-PINN_PATH = "models/pinn_spy_surface.pth"
-BASE_PATH = "models/baseline_spy_surface.pth"
-CSV_PATH = "data/options_cache/spy_cleaned.csv"
-
-SPLIT_FRAC = 0.80
-SPLIT_SEED = 42        # must match the split used in training
-AUDIT_GRID = 100       # N x N audit grid
-TOL = 1e-6             # numerical tolerance for violation counting
-
-# IV RMSE is computed offline by scripts/eval_iv_rmse.py and read from results/results.json.
-# It is not recomputed inside the app.
-RESULTS_PATH = "results/results.json"
-SEEDS_PATH = "results/seed_results.json"
-
-
-def load_json(path: str) -> dict:
-    if os.path.exists(path):
-        with open(path) as fh:
-            return json.load(fh)
-    return {}
-
-
-RESULTS = load_json(RESULTS_PATH)
-SEEDS = load_json(SEEDS_PATH)
-_shipped = RESULTS.get("shipped", {})
-_seed_sum = SEEDS.get("summary", {})
-
-if "pinn" in _seed_sum and "baseline" in _seed_sum:
-    _n = _seed_sum["pinn"]["n_seeds"]
-    IV_RMSE_TEST = {"PINN": _seed_sum["pinn"]["test_iv_rmse"]["mean"], "Baseline": _seed_sum["baseline"]["test_iv_rmse"]["mean"]}
-    IV_RMSE_TRAIN = {"PINN": _seed_sum["pinn"]["train_iv_rmse"]["mean"], "Baseline": _seed_sum["baseline"]["train_iv_rmse"]["mean"]}
-    TEST_LABEL = TRAIN_LABEL = f"{_n}-Seed Mean"
-elif _shipped:
-    IV_RMSE_TEST = {k: v["test"] for k, v in _shipped.items()}
-    IV_RMSE_TRAIN = {k: v["train"] for k, v in _shipped.items()}
-    TEST_LABEL = TRAIN_LABEL = "Shipped Checkpoint"
-else:
-    IV_RMSE_TEST, IV_RMSE_TRAIN, TEST_LABEL, TRAIN_LABEL = {}, {}, "", ""
-HAVE_IV = bool(IV_RMSE_TEST)
-
-# Extended moneyness range used to probe extrapolation outside the quoted strikes.
-EXT_M_LO, EXT_M_HI = 0.6, 1.5
-
-# Data snapshot context shown in the header box. Keep in sync with the cached CSV.
-SPOT_REF = 762.63
-SNAPSHOT_LABEL = "September 2026"
-
-# Fixed display range for the Dupire surface (display only; the data is not clipped).
-SIGMA_DISPLAY_MAX = 1.0
-
-COLOR_PINN = "#00E5FF"
-COLOR_BASE = "#FF5252"
-
-# Dupire is evaluated only for T >= DUPIRE_T_MIN: ∂c/∂T and quote density are unreliable at ultra-short expiries.
-DUPIRE_T_MIN = 0.10
-
-
-def fast_iv(c_norm: float, m: float, T_val: float) -> float:
-    """Black-Scholes implied vol (decimal) from a normalized call price; NaN if below intrinsic or no root."""
-    intrinsic = max(0.0, np.exp(-Q_DIV * T_val) - m * np.exp(-R_RATE * T_val))
-    if not np.isfinite(c_norm) or c_norm <= intrinsic or c_norm <= 0:
-        return np.nan
-
-    def obj(v):
-        d1 = (-np.log(m) + (R_RATE - Q_DIV + 0.5 * v ** 2) * T_val) / (v * np.sqrt(T_val))
-        d2 = d1 - v * np.sqrt(T_val)
-        return np.exp(-Q_DIV * T_val) * norm.cdf(d1) - m * np.exp(-R_RATE * T_val) * norm.cdf(d2) - c_norm
-
-    try:
-        return brentq(obj, 1e-4, 3.0)
-    except (ValueError, RuntimeError):
-        return np.nan
-
-# =============================================================================
-# PAGE SETUP & STYLING
-# =============================================================================
-st.set_page_config(
-    page_title="SPY Option Surface Calibration (PINN)",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
-
-st.markdown(
-    """
-<style>
-    [data-testid="collapsedControl"] { display: none; }
-    div[data-baseweb="tab-list"] {
-        background-color: #0E1117; border: 2px solid #30363D;
-        border-radius: 8px; padding: 6px; gap: 8px;
-    }
-    button[data-baseweb="tab"] {
-        border-radius: 6px !important; background-color: #161B22 !important;
-        color: #8B949E !important; font-weight: 700 !important;
-        font-size: 0.95rem !important; padding: 10px 20px !important;
-        border: 1px solid #30363D !important; transition: all 0.2s ease-in-out;
-    }
-    button[data-baseweb="tab"]:hover {
-        color: #FFFFFF !important; background-color: #21262D !important;
-    }
-    button[data-baseweb="tab"][aria-selected="true"] {
-        background-color: #0d2b35 !important; color: #00E5FF !important;
-        border: 1px solid #00E5FF !important;
-        box-shadow: 0 0 10px rgba(0, 229, 255, 0.2);
-    }
-</style>
-""",
-    unsafe_allow_html=True,
-)
-
-# Let the mouse wheel scroll the page when hovering over Plotly canvases.
-components.html(
-    """
-    <script>
-    const parentDoc = window.parent.document;
-    function enablePlotlyScroll() {
-        const scrollTarget = parentDoc.querySelector('[data-testid="stAppViewContainer"]') || window.parent;
-        const plots = parentDoc.querySelectorAll('.js-plotly-plot, .gl-container, canvas');
-        plots.forEach(el => {
-            if (el._wheelFixed) return;
-            el._wheelFixed = true;
-            el.addEventListener('wheel', function(e) {
-                if (scrollTarget && scrollTarget.scrollBy) {
-                    scrollTarget.scrollBy({ top: e.deltaY, behavior: 'auto' });
-                } else if (scrollTarget) {
-                    scrollTarget.scrollTop += e.deltaY;
-                }
-            }, { passive: true, capture: true });
-        });
-    }
-    setInterval(enablePlotlyScroll, 300);
-    </script>
-    """,
-    height=0,
-    width=0,
-)
-
-PLOTLY_3D_CONFIG = {
-    "scrollZoom": False, "displayModeBar": True, "displaylogo": False,
-    "modeBarButtonsToRemove": [
-        "orbitRotation", "zoom3d", "pan3d", "resetCameraDefault3d",
-        "resetCameraLastSave3d", "hoverClosest3d",
-    ],
+INK, PINN_C, BASE_C, MUTED, GRID_C = "#1B1F24", "#1F4E79", "#B5523B", "#6B7078", "#E6E3DC"
+FONT = "IBM Plex Sans, -apple-system, Helvetica, Arial, sans-serif"
+MODEL_COLORS = {"PINN": PINN_C, "Baseline": BASE_C}
+CONSTRAINT_LABELS = {
+    "butterfly": "Butterfly  ∂²c/∂m² ≥ 0",
+    "calendar": "Calendar  ∂c/∂T + qc + (r−q)m ∂c/∂m ≥ 0",
+    "bull_upper": "Bull spread  ∂c/∂m ≤ 0",
+    "bull_lower": "Bull spread  ∂c/∂m ≥ −e^(−rT)",
+    "price_bound": "Price bound  c ≥ max(0, e^(−qT) − m e^(−rT))",
 }
-PLOTLY_2D_CONFIG = {"scrollZoom": False, "displayModeBar": False}
+VARIANT_LABELS = {
+    "baseline": "Baseline MLP (data loss only)",
+    "pinn": "Penalized network",
+    "pinn_wide": "Penalized, wide collocation",
+    "pinn_vega": "Penalized, vega-weighted loss",
+}
+PLOT_2D = {"displayModeBar": False, "scrollZoom": False}
+
+st.set_page_config(page_title="SPY volatility surface · arbitrage penalties", layout="wide")
+# Table numerals line up in columns (the only custom style in the app).
+st.html("<style>table td, table th { font-variant-numeric: tabular-nums; }</style>")
 
 
-# =============================================================================
-# LOADERS
-# =============================================================================
-def _load_checkpoint(path: str) -> OptionPricingPINN:
-    """Load a model from a checkpoint that is either {'model_state_dict': ...} or a raw state dict."""
-    try:
-        ckpt = torch.load(path, map_location="cpu", weights_only=False)
-    except TypeError:  # older torch without weights_only
-        ckpt = torch.load(path, map_location="cpu")
-    state = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
-    model = OptionPricingPINN()
-    model.load_state_dict(state)
-    model.eval()
-    return model
-
-
+# ----------------------------------------------------------------------------- loading
 @st.cache_resource
 def load_models():
-    for p in (PINN_PATH, BASE_PATH):
-        if not os.path.exists(p):
-            st.error(f"Model checkpoint missing: `{p}`. Run `python src/train.py` first.")
-            st.stop()
-    return {"PINN": _load_checkpoint(PINN_PATH), "Baseline": _load_checkpoint(BASE_PATH)}
+    paths = {"PINN": MODEL_DIR / "pinn_spy_surface.pth", "Baseline": MODEL_DIR / "baseline_spy_surface.pth"}
+    missing = [str(p.relative_to(MODEL_DIR.parent)) for p in paths.values() if not p.exists()]
+    if missing:
+        st.error(f"Missing checkpoint {', '.join(missing)}. Train them with `python -m src.train`.")
+        st.stop()
+    return {k: load_model(p) for k, p in paths.items()}
 
 
 @st.cache_data
-def load_market_data():
-    if not os.path.exists(CSV_PATH):
-        st.error(f"Cached market dataset missing: `{CSV_PATH}`. Run `python src/data_loader.py` first.")
+def load_quotes():
+    if not CSV_PATH.exists():
+        st.error("Missing data/options_cache/spy_cleaned.csv. Rebuild it with `python -m src.data_loader`.")
         st.stop()
     df = pd.read_csv(CSV_PATH)
-    df_train = df.sample(frac=SPLIT_FRAC, random_state=SPLIT_SEED)
-    df_test = df.drop(df_train.index)
+    df_train, df_test = split_quotes(df)
     return df, df_train, df_test
 
 
-# =============================================================================
-# AUTOGRAD DERIVATIVES
-# =============================================================================
-def derivatives(model, T_np: np.ndarray, m_np: np.ndarray):
-    """Return c, dc/dT, dc/dm, d2c/dm2 as flat numpy arrays (autograd, exact w.r.t. the network)."""
-    with torch.enable_grad():
-        x = torch.tensor(
-            np.column_stack([T_np.ravel(), m_np.ravel()]), dtype=torch.float32, requires_grad=True
-        )
-        c = model(x)
-        g = torch.autograd.grad(c, x, grad_outputs=torch.ones_like(c), create_graph=True)[0]
-        c_T, c_m = g[:, 0:1], g[:, 1:2]
-        g2 = torch.autograd.grad(c_m, x, grad_outputs=torch.ones_like(c_m))[0]
-        c_mm = g2[:, 1:2]
-    f = lambda t: t.detach().numpy().ravel()
-    return f(c), f(c_T), f(c_m), f(c_mm)
-
-
-def constraint_fields(T, m, c, c_T, c_m, c_mm):
-    """Residual fields; a violation is a residual below -TOL."""
-    lower_bound = np.maximum(0.0, np.exp(-Q_DIV * T) - m * np.exp(-R_RATE * T))
-    calendar = c_T + Q_DIV * c + (R_RATE - Q_DIV) * m * c_m
-    return {
-        "Butterfly: ∂²c/∂m² ≥ 0": c_mm,
-        "Calendar: Dupire numerator ≥ 0": calendar,
-        "Bull (upper): ∂c/∂m ≤ 0": -c_m,
-        "Bull (lower): ∂c/∂m ≥ −e^{−rT}": c_m + np.exp(-R_RATE * T),
-        "Price bound: c ≥ max(0, e^{−qT} − m e^{−rT})": c - lower_bound,
-    }
+@st.cache_data
+def load_results(name: str):
+    path = RESULTS_DIR / name
+    return json.loads(path.read_text()) if path.exists() else None
 
 
 @st.cache_data
-def audit_grid(model_key: str, T_lo: float, T_hi: float, m_lo: float, m_hi: float, n: int = AUDIT_GRID):
-    model = load_models()[model_key]
-    T_mesh, m_mesh = np.meshgrid(np.linspace(T_lo, T_hi, n), np.linspace(m_lo, m_hi, n))
-    T, m = T_mesh.ravel(), m_mesh.ravel()
-    c, c_T, c_m, c_mm = derivatives(model, T, m)
-    fields = constraint_fields(T, m, c, c_T, c_m, c_mm)
-    rows = {}
-    for name, res in fields.items():
-        rows[name] = (float((res < -TOL).mean() * 100.0), float(res.min()))
-    return rows
+def audit(model_key: str, m_lo: float, m_hi: float):
+    return violation_rates(load_models()[model_key], T_LO, T_HI, m_lo, m_hi)
 
 
 @st.cache_data
-def dupire_surface(model_key: str, T_lo: float, T_hi: float, m_lo: float, m_hi: float, res: int):
-    model = load_models()[model_key]
-    T_mesh, m_mesh = np.meshgrid(np.linspace(max(DUPIRE_T_MIN, T_lo), T_hi, res), np.linspace(m_lo, m_hi, res))
-    T, m = T_mesh.ravel(), m_mesh.ravel()
-    c, c_T, c_m, c_mm = derivatives(model, T, m)
-
-    numerator = 2.0 * (c_T + Q_DIV * c + (R_RATE - Q_DIV) * m * c_m)
-    denom = (m ** 2) * c_mm
-    with np.errstate(divide="ignore", invalid="ignore"):
-        var_loc = numerator / denom
-    valid = (var_loc > 0) & (denom > 1e-6) & (numerator >= 0)
-    sigma = np.sqrt(np.where(valid, var_loc, np.nan))
-    return T_mesh, m_mesh, sigma.reshape(res, res), float(valid.mean() * 100.0)
+def heldout_errors():
+    """Implied-vol error (vol pts) of each model on the held-out quotes; NaN where undefined."""
+    d_train, d_test = df_train.copy(), df_test.copy()
+    d_train["market_iv"] = market_iv(d_train)
+    iv_mkt = market_iv(d_test)
+    ivs = {"Per-expiry quadratic": quadratic_iv(fit_quadratics(d_train), d_test),
+           "Baseline MLP": model_iv(models["Baseline"], d_test), "Penalized network": model_iv(models["PINN"], d_test)}
+    return {k: (v - iv_mkt) * 100.0 for k, v in ivs.items()}
 
 
-# =============================================================================
-# DATA
-# =============================================================================
+@st.cache_data
+def dupire_grid(model_key: str, n: int = 70):
+    T_mesh, m_mesh = grid(max(DUPIRE_T_MIN, T_LO), T_HI, M_LO, M_HI, n)
+    c, c_T, c_m, c_mm = derivatives(load_models()[model_key], T_mesh, m_mesh)
+    return T_mesh, m_mesh, local_vol(m_mesh.ravel(), c, c_T, c_m, c_mm).reshape(n, n)
+
+
+def style(fig, height):
+    fig.update_layout(
+        height=height, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family=FONT, size=13, color=INK), margin=dict(l=10, r=10, t=36, b=10),
+        legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="left", x=0, font=dict(size=12)),
+        hoverlabel=dict(font_family=FONT), dragmode=False,
+    )
+    fig.update_xaxes(gridcolor=GRID_C, zeroline=False, linecolor="#C9C5BC", ticks="outside", tickcolor="#C9C5BC")
+    fig.update_yaxes(gridcolor=GRID_C, zeroline=False, linecolor="#C9C5BC", ticks="outside", tickcolor="#C9C5BC")
+    return fig
+
+
+def prose(text, caption=False):
+    """Body text at a readable line length (about 90 characters) inside the wide layout."""
+    col, _ = st.columns([5, 2])
+    (col.caption if caption else col.markdown)(text)
+
+
+def mean_std(summary, variant, key, fmt="{:.2f}"):
+    d = summary.get(variant, {}).get(key)
+    return "–" if d is None else f"{fmt.format(d['mean'])} ± {fmt.format(d['std'])}"
+
+
 models = load_models()
-df_market, df_train, df_test = load_market_data()
+df_market, df_train, df_test = load_quotes()
 T_LO, T_HI = float(df_market["T"].min()), float(df_market["T"].max())
 M_LO, M_HI = float(df_market["moneyness"].min()), float(df_market["moneyness"].max())
+SNAPSHOT = pd.Timestamp(df_market["snapshot_time"].iloc[0])
+SPOT = float(df_market["spot"].iloc[0])
+RESULTS = load_results("results.json")
+SEEDS = load_results("seed_results.json")
+HOLDOUT = load_results("holdout_expiries.json")
 
-# =============================================================================
-# HEADER
-# =============================================================================
-st.title("SPY Option Surface Calibration with Arbitrage Penalties")
+# ----------------------------------------------------------------------------- header
+st.title("SPY volatility surface with static-arbitrage penalties")
+prose(
+    "A neural network fitted to one day of SPY option quotes, trained with penalties that push the price surface "
+    "towards having no butterfly, calendar or bull-spread arbitrage. Its derivatives give a Dupire local volatility "
+    "surface. Each result is compared against an unpenalized network and a per-expiry quadratic in implied variance."
+)
 st.caption(
-    "A PyTorch network fit to SPY option quotes, with static-arbitrage conditions penalized on a collocation grid "
-    "using autograd. Arbitrage diagnostics and surfaces are recomputed from the loaded checkpoints; "
-    "IV RMSE figures come from an offline evaluation run."
+    f"Snapshot {SNAPSHOT:%d %b %Y}, {SNAPSHOT:%H:%M} UTC · SPY ${SPOT:,.2f} · {len(df_market):,} out-of-the-money quotes, "
+    f"{df_market['T'].round(6).nunique()} expiries · r = {R_RATE:.1%}, q = {Q_DIV:.1%} (flat) · "
+    f"λ butterfly {LAMBDAS['fly']:g}, calendar {LAMBDAS['cal']:g}, bull {LAMBDAS['bull']:g}, bounds {LAMBDAS['bounds']:g}"
 )
 
-st.markdown(
-    f"""
-    <div style="border-top:1px solid #30363D;border-bottom:1px solid #30363D;padding:10px 4px;margin-top:10px;margin-bottom:30px;
-                display:flex;justify-content:space-between;align-items:center;font-family:monospace;font-size:0.85rem;white-space:nowrap;gap:16px;">
-        <div><span style="color:#8B949E;">ASSET:</span> <span style="color:#F0F6FC;font-weight:600;">SPY (OTM)</span></div>
-        <div><span style="color:#8B949E;">SPLIT:</span> <span style="color:#F0F6FC;font-weight:600;">{len(df_train):,} TR / {len(df_test):,} TE</span></div>
-        <div><span style="color:#8B949E;">RATES:</span> <span style="color:#F0F6FC;font-weight:600;">r={R_RATE*100:.2f}%, q={Q_DIV*100:.2f}%</span></div>
-        <div><span style="color:#8B949E;">PENALTIES:</span> <span style="color:#00E5FF;font-weight:600;">
-            λ_fly={LAMBDAS['fly']:g}, λ_cal={LAMBDAS['cal']:g}, λ_bull={LAMBDAS['bull']:g}, λ_bounds={LAMBDAS['bounds']:g}</span></div>
-    </div>
-    """,
-    unsafe_allow_html=True,
+tab_results, tab_slice, tab_dupire, tab_errors, tab_method = st.tabs(
+    ["Results", "Slice explorer", "Local volatility", "Held-out errors", "Method and limitations"]
 )
 
-st.info(
-    f"**Data.** SPY option chain, {SNAPSHOT_LABEL}. Spot \\${SPOT_REF:,.2f}, r = {R_RATE*100:.1f}%, q = {Q_DIV*100:.1f}%.\n\n"
-    "**American exercise.** SPY options are American-style, but put-call parity and Dupire's formula assume European "
-    "exercise. The early-exercise premium biases the parity-converted quotes on the m < 1 side. A production calibration "
-    "would correct for this with a binomial or PDE pricer first; this project does not.\n\n"
-    "**Test split.** The test set is a random 20% of quotes inside the quoted strikes, so it measures interpolation. "
-    "Behavior outside the quoted range is examined in the extended-domain audit."
-)
-
-tab_ablation, tab_dupire, tab_3d, tab_notes = st.tabs(
-    ["Arbitrage Audit", "Local Volatility", "Price Surface", "Methodology"]
-)
-
-def audit_table(m_lo: float, m_hi: float) -> pd.DataFrame:
-    a_p = audit_grid("PINN", T_LO, T_HI, m_lo, m_hi)
-    a_b = audit_grid("Baseline", T_LO, T_HI, m_lo, m_hi)
-    return pd.DataFrame(
-        {
-            "Constraint": list(a_p.keys()),
-            "Baseline violations (%)": [a_b[k][0] for k in a_p],
-            "PINN violations (%)": [a_p[k][0] for k in a_p],
-            "Baseline min residual": [a_b[k][1] for k in a_p],
-            "PINN min residual": [a_p[k][1] for k in a_p],
-        }
-    )
-
-
-def style_audit(df: pd.DataFrame):
-    return df.style.format(
-        {
-            "Baseline violations (%)": "{:.2f}", "PINN violations (%)": "{:.2f}",
-            "Baseline min residual": "{:.3e}", "PINN min residual": "{:.3e}",
-        }
-    )
-
-
-# =============================================================================
-# TAB 1: ARBITRAGE AUDIT
-# =============================================================================
-with tab_ablation:
-    st.subheader("Cross-Sectional Arbitrage Audit")
-
-    # ---- Global grid audit (dynamic) ----
-    st.markdown(f"##### Global Audit: {AUDIT_GRID}×{AUDIT_GRID} Grid over the Observed Domain")
-    st.dataframe(style_audit(audit_table(M_LO, M_HI)), use_container_width=True, hide_index=True)
-    st.caption(
-        f"A grid node counts as a violation if its residual is below -{TOL:g}. "
-        "The baseline result depends on its random initialization; the shipped checkpoint is one draw."
-    )
-    with st.expander("Extended-domain audit: m from 0.6 to 1.5 (outside the quoted strikes)"):
-        st.dataframe(style_audit(audit_table(EXT_M_LO, EXT_M_HI)), use_container_width=True, hide_index=True)
-        st.caption("Pure extrapolation. Nothing in the data constrains the surface here.")
-
-    if not HAVE_IV:
-        st.info("IV RMSE results not found. Run `python scripts/eval_iv_rmse.py` to create results/results.json.")
+# ----------------------------------------------------------------------------- results
+with tab_results:
+    if not (RESULTS and SEEDS):
+        st.warning("No results yet. Run `python -m scripts.eval_iv_rmse` and `python -m scripts.run_seeds`.")
     else:
-        f1, f2, f3, f4 = st.columns(4)
-        _gap = IV_RMSE_TEST["Baseline"] - IV_RMSE_TEST["PINN"]
-        f1.metric(f"Baseline Test IV RMSE ({TEST_LABEL})", f"{IV_RMSE_TEST['Baseline']:.2f} vol pts",
-                  delta=f"{'+' if _gap >= 0 else '-'}{abs(_gap):.2f} pts vs PINN", delta_color="inverse")
-        f2.metric(f"PINN Test IV RMSE ({TEST_LABEL})", f"{IV_RMSE_TEST['PINN']:.2f} vol pts")
-        f3.metric(f"Baseline Train IV RMSE ({TRAIN_LABEL})", f"{IV_RMSE_TRAIN['Baseline']:.2f} vol pts")
-        f4.metric(f"PINN Train IV RMSE ({TRAIN_LABEL})", f"{IV_RMSE_TRAIN['PINN']:.2f} vol pts")
+        summ = SEEDS["summary"]
+        variants = [v for v in VARIANT_LABELS if v in summ]
+        n_seeds = summ[variants[0]]["n_seeds"]
 
-        if _seed_sum:
-            def _ms(d, k, fmt="{:.2f}"):
-                v = d.get(k)
-                return "n/a" if v is None else f"{fmt.format(v['mean'])} ± {fmt.format(v['std'])}"
-
-            def _pretty(v):
-                return (v.replace("baseline", "Baseline MLP").replace("pinn", "PINN")
-                         .replace("_wide", " + wide collocation").replace("_vega", " + vega-weighted loss"))
-
-            seed_rows = [
-                {
-                    "Variant": _pretty(v), "Seeds": d["n_seeds"], "Test IV RMSE (vol pts)": _ms(d, "test_iv_rmse"),
-                    "Quotes scored (%)": _ms(d, "test_coverage", "{:.0f}"),
-                    "Butterfly (%)": _ms(d, "viol_butterfly"), "Calendar (%)": _ms(d, "viol_calendar"),
-                    "Bull upper (%)": _ms(d, "viol_bull_upper"), "Bull lower (%)": _ms(d, "viol_bull_lower"),
-                    "Price bound (%)": _ms(d, "viol_price_bound"),
-                    "Price bound, extended (%)": _ms(d, "ext_viol_price_bound"),
-                }
-                for v, d in _seed_sum.items()
-            ]
-            st.markdown("##### Multi-seed summary (mean ± std over training seeds)")
-            st.dataframe(pd.DataFrame(seed_rows), use_container_width=True, hide_index=True)
-            st.caption(
-                "Seeds vary initialization and collocation sampling; the train/test split is fixed. Violation rates are the share "
-                f"of a {AUDIT_GRID}×{AUDIT_GRID} grid over the quoted domain (extended: m from {EXT_M_LO} to {EXT_M_HI}). "
-                "IV RMSE is scored on quotes where the model and the market both have an implied vol, so the scored share differs by model."
-            )
-
-        quad = RESULTS.get("quadratic")
-        meta = RESULTS.get("meta", {})
-        if quad and _shipped:
-            def _row(name, d):
-                return {
-                    "Model": name, "Test IV RMSE": d.get("test"), "ATM (|m-1| ≤ 5%)": d.get("test_atm"),
-                    "Wings": d.get("test_wings"), "Test points": d.get("n_test"),
-                }
-            bench = pd.DataFrame(
-                [_row("Per-expiry quadratic", quad), _row("Baseline MLP", _shipped["Baseline"]), _row("PINN", _shipped["PINN"])]
-            )
-            st.markdown("##### Held-out IV RMSE by model (vol pts, shipped checkpoints)")
-            st.dataframe(bench.style.format({"Test IV RMSE": "{:.2f}", "ATM (|m-1| ≤ 5%)": "{:.2f}", "Wings": "{:.2f}"}),
-                         use_container_width=True, hide_index=True)
-            cap = (
-                f"Same held-out quotes and the same Black-Scholes inversion for every row. "
-                f"{meta.get('n_test_common', '?')} of {meta.get('n_test_total', '?')} test quotes are scored; quotes where the "
-                "market price or any model price is at or below intrinsic (no implied vol) are dropped for all rows. "
-                "The quadratic is fit per expiry on the training split and has no cross-maturity structure."
-            )
-            boot = RESULTS.get("bootstrap", {})
-            if boot.get("PINN_minus_Baseline"):
-                lo, hi = boot["PINN_minus_Baseline"]
-                cap += f" 95% bootstrap interval for PINN minus baseline RMSE: [{lo:.2f}, {hi:.2f}] vol pts (resampling test quotes, one training seed)."
-            st.caption(cap)
-            if quad.get("butterfly_viol_pct") is not None:
-                st.caption(
-                    f"The quadratic fit is not arbitrage-free by construction. Inside each expiry's quoted strikes, "
-                    f"{quad['butterfly_viol_pct']:.2f}% of density nodes are negative and {quad['calendar_viol_pct']:.2f}% of "
-                    f"adjacent-expiry nodes violate calendar monotonicity ({quad.get('n_expiries', '?')} expiries)."
-                )
-            bm = {k: v.get("by_maturity") for k, v in _shipped.items()}
-            if quad.get("by_maturity"):
-                bm["Per-expiry quadratic"] = quad["by_maturity"]
-            bm = {k: v for k, v in bm.items() if v}
-            if bm:
-                with st.expander("Held-out IV RMSE by maturity bucket (vol pts)"):
-                    st.dataframe(pd.DataFrame(bm).T.style.format("{:.2f}"), use_container_width=True)
-
-    st.markdown("---")
-
-    # ---- Slice audit ----
-    col_slider, col_toggle = st.columns([2, 1])
-    with col_slider:
-        selected_T = st.slider(
-            "Maturity Horizon Slice (T in Years)", T_LO, T_HI, float(np.clip(0.45, T_LO, T_HI)), step=0.01,
-            help="Evaluate pricing curves and convexity at a specific expiration.", key="slider_t",
+        st.subheader("Arbitrage")
+        prose(
+            "The penalties do what they are for: inside the quoted range, negative risk-neutral density almost "
+            "disappears. Outside it, violations come back, because nothing samples there."
         )
-    with col_toggle:
-        st.markdown("<br>", unsafe_allow_html=True)
-        extended_domain = st.toggle(
-            "Extend Moneyness Domain (Show Deep Wings)", key="extended_domain",
-            help="Evaluates m ∈ [0.6, 1.5], well beyond the quoted strikes. This is pure extrapolation.",
+        short = {"baseline": "Baseline MLP", "pinn": "Penalized", "pinn_wide": "Penalized, wide", "pinn_vega": "Penalized, vega"}
+        ext = f", m {WIDE_M_RANGE[0]}–{WIDE_M_RANGE[1]}"
+        rows = [("Butterfly", "viol_butterfly"), ("Calendar", "viol_calendar"), ("Bull spread, upper", "viol_bull_upper"),
+                ("Bull spread, lower", "viol_bull_lower"), ("Price bound", "viol_price_bound"),
+                ("Butterfly" + ext, "ext_viol_butterfly"), ("Price bound" + ext, "ext_viol_price_bound")]
+        arb = pd.DataFrame({short[v]: {label: mean_std(summ, v, key, "{:.1f}") for label, key in rows} for v in variants})
+        arb.index.name = "% of grid nodes"
+        st.table(arb)
+        quad = RESULTS["quadratic"]
+        prose(caption=True, text=
+            f"Percent of a {GRID_N}×{GRID_N} (T, m) grid where the condition fails (residual below −{TOL:g}), "
+            f"mean ± std over {n_seeds} training seeds on the same split. The last two rows extend the strike range "
+            f"beyond the quotes. For reference, the per-expiry quadratic has {quad['butterfly_viol_pct']:.0f}% butterfly "
+            f"and {quad['calendar_viol_pct']:.0f}% calendar violations inside each expiry's quoted strikes, but it is "
+            f"{quad['n_expiries']} separate curves, not a surface."
         )
 
-    if extended_domain:
-        m_slice = np.linspace(EXT_M_LO, EXT_M_HI, 250)
-        st.caption("Extended domain: nodes outside the quoted strike range are extrapolation, not fit.")
-    else:
-        m_slice = np.linspace(M_LO, M_HI, 250)
-    T_slice = np.full_like(m_slice, selected_T)
-    out = {}
-    for key in ("PINN", "Baseline"):
-        c, c_T, c_m, c_mm = derivatives(models[key], T_slice, m_slice)
-        out[key] = {"c": c, "c_mm": c_mm, "fields": constraint_fields(T_slice, m_slice, c, c_T, c_m, c_mm)}
-
-    intrinsic = np.maximum(0.0, np.exp(-Q_DIV * selected_T) - m_slice * np.exp(-R_RATE * selected_T))
-
-    s1, s2, s3, s4 = st.columns(4)
-    s1.metric("Evaluated Moneyness Nodes", len(m_slice))
-    s2.metric("PINN Butterfly Violations", int((out["PINN"]["c_mm"] < -TOL).sum()))
-    s3.metric("Baseline Butterfly Violations", int((out["Baseline"]["c_mm"] < -TOL).sum()))
-    s4.metric(
-        "Sub-Intrinsic Nodes (PINN / Base)",
-        f"{int((out['PINN']['c'] < intrinsic - TOL).sum())} / {int((out['Baseline']['c'] < intrinsic - TOL).sum())}",
-    )
-
-    fig_ab = make_subplots(
-        rows=1, cols=3,
-        subplot_titles=("Normalized Price: c(m)", "Convexity: ∂²c/∂m²", "Implied Volatility Smile"),
-        horizontal_spacing=0.08,
-    )
-    win = df_market[(df_market["T"] - selected_T).abs() <= 0.03]
-
-    # Implied vols (NaN where a model price is at/below intrinsic: left as gaps, not patched)
-    iv_pinn = [fast_iv(c_, m_, selected_T) for c_, m_ in zip(out["PINN"]["c"], m_slice)]
-    iv_base = [fast_iv(c_, m_, selected_T) for c_, m_ in zip(out["Baseline"]["c"], m_slice)]
-    iv_mkt = [fast_iv(c_, m_, selected_T) for c_, m_ in zip(win["normalized_price"], win["moneyness"])]
-    fig_ab.add_trace(
-        go.Scatter(x=win["moneyness"], y=win["normalized_price"], mode="markers", name="Market quotes (|ΔT| ≤ 0.03)",
-                   marker=dict(size=5, color="#8B949E", opacity=0.7)), row=1, col=1)
-    fig_ab.add_trace(
-        go.Scatter(x=m_slice, y=intrinsic, mode="lines", name="Lower bound",
-                   line=dict(color="#B0BEC5", width=1, dash="dot")), row=1, col=1)
-    fig_ab.add_trace(
-        go.Scatter(x=m_slice, y=out["PINN"]["c"], mode="lines", name="PINN",
-                   line=dict(color=COLOR_PINN, width=3)), row=1, col=1)
-    fig_ab.add_trace(
-        go.Scatter(x=m_slice, y=out["Baseline"]["c"], mode="lines", name="Baseline",
-                   line=dict(color=COLOR_BASE, width=2, dash="dash")), row=1, col=1)
-    fig_ab.add_trace(
-        go.Scatter(x=m_slice, y=out["PINN"]["c_mm"], mode="lines", name="PINN convexity",
-                   line=dict(color=COLOR_PINN, width=2), showlegend=False), row=1, col=2)
-    fig_ab.add_trace(
-        go.Scatter(x=m_slice, y=out["Baseline"]["c_mm"], mode="lines", name="Baseline convexity",
-                   line=dict(color=COLOR_BASE, width=2, dash="dash"), showlegend=False), row=1, col=2)
-    fig_ab.add_hline(y=0.0, line_dash="dot", line_color="#B0BEC5", row=1, col=2,
-                     annotation_text="∂²c/∂m² = 0", annotation_position="bottom right")
-
-    fig_ab.add_trace(
-        go.Scatter(x=win["moneyness"], y=iv_mkt, mode="markers", name="Market IV",
-                   marker=dict(size=5, color="#8B949E", opacity=0.7), showlegend=False), row=1, col=3)
-    fig_ab.add_trace(
-        go.Scatter(x=m_slice, y=iv_pinn, mode="lines", name="PINN IV",
-                   line=dict(color=COLOR_PINN, width=3), showlegend=False), row=1, col=3)
-    fig_ab.add_trace(
-        go.Scatter(x=m_slice, y=iv_base, mode="lines", name="Baseline IV",
-                   line=dict(color=COLOR_BASE, width=2, dash="dash"), showlegend=False), row=1, col=3)
-
-    for col in (1, 2, 3):
-        fig_ab.update_xaxes(fixedrange=True, title_text="Moneyness (m = K / S₀)", row=1, col=col)
-    fig_ab.update_yaxes(fixedrange=True, title_text="Normalized Price (c)", row=1, col=1)
-    fig_ab.update_yaxes(fixedrange=True, title_text="∂²c/∂m² (∝ density)", row=1, col=2)
-    fig_ab.update_yaxes(fixedrange=True, title_text="Implied Volatility", tickformat=".0%", row=1, col=3)
-    fig_ab.update_layout(
-        template="plotly_dark", dragmode=False, height=440, margin=dict(l=25, r=25, b=70, t=45),
-        legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="center", x=0.5, font=dict(size=11)),
-    )
-    st.plotly_chart(fig_ab, use_container_width=True, config=PLOTLY_2D_CONFIG, key="plot_ablation")
-
-    st.markdown("#### Observations")
-    o1, o2 = st.columns(2)
-    with o1:
-        st.info(
-            f"**Density at T = {selected_T:.2f} y (about {selected_T*365:.0f} days).** "
-            "By Breeden-Litzenberger, ∂²c/∂m² is proportional to the risk-neutral density, so negative values mean "
-            "negative probability mass. Butterfly violations at this slice: "
-            f"PINN {int((out['PINN']['c_mm'] < -TOL).sum())}, baseline {int((out['Baseline']['c_mm'] < -TOL).sum())} "
-            f"of {len(m_slice)} nodes."
+        st.subheader("Fit to implied volatility")
+        net_errors = [summ[v]["test_iv_rmse"]["mean"] for v in ("baseline", "pinn")]
+        ratios = [e / quad["test"] for e in net_errors]
+        if HOLDOUT:
+            hq = HOLDOUT["summary"]["Quadratic + interpolation"]["mean"]
+            ratios += [HOLDOUT["summary"][k]["mean"] / hq for k in ("Baseline MLP", "Penalized network")]
+        prose(
+            f"The networks do not win on accuracy. A quadratic per expiry is {min(ratios):.0f} to {max(ratios):.0f} "
+            "times closer to the market, both between quotes and on whole expiries the models never saw."
         )
-    with o2:
-        ext_p = audit_grid("PINN", T_LO, T_HI, EXT_M_LO, EXT_M_HI)
-        ext_b = audit_grid("Baseline", T_LO, T_HI, EXT_M_LO, EXT_M_HI)
-        pb = next(k for k in ext_p if k.startswith("Price bound"))
-        msg = (
-            f"**Extrapolation (m from {EXT_M_LO} to {EXT_M_HI}).** Price-bound violations on "
-            f"{ext_p[pb][0]:.1f}% of PINN grid nodes and {ext_b[pb][0]:.1f}% of baseline nodes. "
-            "The penalties are soft and only act where the collocation grid samples."
+        fit_rows = {"Per-expiry quadratic in implied variance": {
+            "Random 20% of quotes": f"{quad['test']:.2f}",
+            "Six held-out expiries": f"{HOLDOUT['summary']['Quadratic + interpolation']['mean']:.2f}" if HOLDOUT else "–",
+            "Quotes scored (random split)": f"{quad['n_test']} / {RESULTS['meta']['n_test_total']}",
+        }}
+        holdout_names = {"baseline": "Baseline MLP", "pinn": "Penalized network"}
+        for v in variants:
+            h = HOLDOUT["summary"].get(holdout_names.get(v)) if HOLDOUT else None
+            fit_rows[VARIANT_LABELS[v]] = {
+                "Random 20% of quotes": mean_std(summ, v, "test_iv_rmse"),
+                "Six held-out expiries": "–" if h is None else f"{h['mean']:.2f} ± {h['std']:.2f}",
+                "Quotes scored (random split)": mean_std(summ, v, "test_coverage", "{:.0f}") + "%",
+            }
+        st.table(pd.DataFrame(fit_rows).T)
+        prose(caption=True, text=
+            f"Root-mean-square implied-vol error in vol points (1 = 1% vol), mean ± std over training seeds. "
+            "Networks are scored on the test quotes where their price has an implied vol; a price at or below "
+            "intrinsic has none, which is why some quotes are not scored. The held-out-expiry quadratic "
+            "interpolates total variance between neighbouring expiries at fixed forward moneyness."
         )
-        (st.warning if (ext_p[pb][0] > 0 or ext_b[pb][0] > 0) else st.info)(msg)
 
-# =============================================================================
-# TAB 2: DUPIRE LOCAL VOLATILITY
-# =============================================================================
-with tab_dupire:
-    st.subheader("Dupire Local Volatility Surface: σ_loc(T, m)")
-    st.latex(
-        r"\sigma_{\text{loc}}(T, m) = \sqrt{\frac{2\left[\frac{\partial c}{\partial T} + q c + (r - q)\, m \frac{\partial c}{\partial m}\right]}"
-        r"{m^2 \frac{\partial^2 c}{\partial m^2}}}"
-    )
-
-    plot_c2, ctrl_c2 = st.columns([9, 2])
-    with ctrl_c2:
-        st.markdown("<br>", unsafe_allow_html=True)
-        st.markdown("**Surface Controls**")
-        dup_model = st.radio("Model", ["PINN", "Baseline"], horizontal=True, key="dup_model")
-        zoom_dup = st.slider("Camera Magnification", 1.0, 3.0, 2.2, step=0.1, key="zoom_dup")
-        res_dup = st.slider("Mesh Resolution", 30, 100, 60, step=5, key="res_dup")
-
-    T_mesh, m_mesh, sig_loc, valid_pct = dupire_surface(dup_model, T_LO, T_HI, M_LO, M_HI, res_dup)
-
-    with ctrl_c2:
-        n_valid = int(np.sum(~np.isnan(sig_loc)))
-        n_over = int(np.sum(sig_loc > SIGMA_DISPLAY_MAX))  # NaN compares False
-        over_pct = (n_over / n_valid * 100.0) if n_valid > 0 else 0.0
-        st.metric("Valid Nodes", f"{valid_pct:.1f}%",
-                  help="Share of grid nodes passing: var > 0, m²·∂²c/∂m² > 1e-6, numerator ≥ 0. Others are left blank.")
-        st.metric(f"Valid Nodes > {SIGMA_DISPLAY_MAX:.0%} Vol", f"{over_pct:.1f}%",
-                  help="Share of valid nodes above the plotted ceiling. Spikes typically reflect division by near-zero density.")
-
-    fig_dup = go.Figure(
-        go.Surface(
-            x=m_mesh, y=T_mesh, z=sig_loc, colorscale="Plasma",
-            cmin=0.0, cmax=SIGMA_DISPLAY_MAX,  # fixed color scale limits
-            colorbar=dict(title="σ_loc", len=0.65),
-            hovertemplate="m: %{x:.2f}<br>T: %{y:.2f} yrs<br>σ_loc: %{z:.2%}<extra></extra>",
+        st.subheader("What this means")
+        prose(
+            "- The case for the penalized network is not accuracy. It is a single smooth (T, m) surface with "
+            "near-zero density violations where the data is, which makes the Dupire formula usable.\n"
+            "- Its accuracy is capacity-limited: train and test errors are about equal, so the network underfits "
+            "the smile rather than overfitting the quotes.\n"
+            "- The penalties barely change the fit. The difference between the two networks is smaller than the "
+            "seed-to-seed spread.\n"
+            f"- The price lower bound is still broken on {summ['pinn']['viol_price_bound']['mean']:.0f}% of the quoted "
+            "grid by the penalized network. In the shipped checkpoint every such node is at a maturity under "
+            "0.21 years, where prices are small."
         )
-    )
-    d = 2.2 / zoom_dup
-    fig_dup.update_layout(
-        template="plotly_dark", uirevision=f"zoom_{zoom_dup}",
-        scene=dict(
-            dragmode="turntable", xaxis_title="Moneyness (m = K / S₀)", yaxis_title="Maturity (T, years)",
-            zaxis_title="Local Volatility (σ_loc)",
-            zaxis=dict(range=[0, SIGMA_DISPLAY_MAX]),  # fixed Z-axis height
-            aspectmode="manual", aspectratio=dict(x=1.1, y=1.1, z=0.55),
-            camera=dict(eye=dict(x=-1.2 * d, y=-1.2 * d, z=0.7 * d), center=dict(x=0, y=0, z=-0.15)),
-        ),
-        height=600, margin=dict(l=10, r=10, b=50, t=10),
-    )
-    with plot_c2:
-        st.plotly_chart(fig_dup, use_container_width=True, config=PLOTLY_3D_CONFIG, key="plot_dupire")
 
-    st.markdown("#### Notes")
-    st.write(
-        f"* The plotted range is fixed at σ_loc between 0 and {SIGMA_DISPLAY_MAX:.1f} so the two models can be compared. "
-        "Values above the ceiling are computed but not drawn; the second metric above reports how many.\n"
-        f"* Maturities below T = {DUPIRE_T_MIN:.2f} are excluded: ∂c/∂T and quote density are unreliable at very short expiries.\n"
-        "* Nothing is clipped or smoothed. Nodes with a negative numerator (calendar violation), a denominator "
-        "at or below 1e-6, or non-positive variance are left blank.\n"
-        "* σ_loc depends on second derivatives in strike, so it is noisy where quotes are sparse. Treat values "
-        "near blank regions with caution."
-    )
-
-# =============================================================================
-# TAB 3: 3D PRICING SURFACE
-# =============================================================================
-with tab_3d:
-    st.subheader("Fitted Price Surface and Held-out Quotes")
-
-    plot_c3, ctrl_c3 = st.columns([9, 2])
-    with ctrl_c3:
-        st.markdown("<br>", unsafe_allow_html=True)
-        st.markdown("**Surface Controls**")
-        price_model = st.radio("Model", ["PINN", "Baseline"], horizontal=True, key="price_model")
-        zoom_price = st.slider("Camera Magnification", 1.0, 3.0, 2.2, step=0.1, key="zoom_price")
-        res_price = st.slider("Mesh Resolution", 30, 100, 55, step=5, key="res_price")
-        if HAVE_IV:
-            st.metric(f"Train IV RMSE ({TRAIN_LABEL})", f"{IV_RMSE_TRAIN[price_model]:.2f} vol pts")
-            st.metric(f"Test IV RMSE ({TEST_LABEL})", f"{IV_RMSE_TEST[price_model]:.2f} vol pts")
-
-    Tm, mm = np.meshgrid(np.linspace(T_LO, T_HI, res_price), np.linspace(M_LO, M_HI, res_price))
-    with torch.no_grad():
-        c_grid = models[price_model](
-            torch.tensor(np.column_stack([Tm.ravel(), mm.ravel()]), dtype=torch.float32)
-        ).numpy().reshape(res_price, res_price)
-
-    fig_p = go.Figure()
-    fig_p.add_trace(
-        go.Surface(
-            x=mm, y=Tm, z=c_grid, colorscale="Viridis", opacity=0.85,
-            colorbar=dict(title="c = C/S₀", len=0.65),
-            hovertemplate="m: %{x:.2f}<br>T: %{y:.2f} yrs<br>c: %{z:.4f}<extra></extra>",
+# ----------------------------------------------------------------------------- slice explorer
+with tab_slice:
+    st.subheader("One maturity at a time")
+    if RESULTS:
+        sh = RESULTS["shipped"]
+        prose(
+            f"These are the shipped seed-42 checkpoints. On the {sh['PINN']['n_test']} test quotes every model "
+            f"can price, their implied-vol error is {sh['PINN']['test']:.2f} (penalized) and "
+            f"{sh['Baseline']['test']:.2f} (baseline) vol points, against {RESULTS['quadratic']['test']:.2f} "
+            "for the quadratic. That is one seed; the Results tab has the spread over seeds."
         )
-    )
-    fig_p.add_trace(
-        go.Scatter3d(
-            x=df_train["moneyness"], y=df_train["T"], z=df_train["normalized_price"], mode="markers",
-            marker=dict(size=2.5, color="#8B949E", opacity=0.45),
-            name=f"Training quotes ({len(df_train):,})",
-            hovertemplate="Train<br>m: %{x:.2f}<br>T: %{y:.2f}<br>c: %{z:.4f}<extra></extra>",
-        )
-    )
-    fig_p.add_trace(
-        go.Scatter3d(
-            x=df_test["moneyness"], y=df_test["T"], z=df_test["normalized_price"], mode="markers",
-            marker=dict(size=4.0, color=COLOR_PINN, opacity=0.95),
-            name=f"Held-out test quotes ({len(df_test):,})",
-            hovertemplate="Test (unseen)<br>m: %{x:.2f}<br>T: %{y:.2f}<br>c: %{z:.4f}<extra></extra>",
-        )
-    )
-    d = 2.2 / zoom_price
-    fig_p.update_layout(
-        template="plotly_dark", uirevision=f"zoom_{zoom_price}",
-        scene=dict(
-            dragmode="turntable", xaxis_title="Moneyness (m = K / S₀)", yaxis_title="Maturity (T, years)",
-            zaxis_title="Normalized Price (c)", aspectmode="manual", aspectratio=dict(x=1.1, y=1.1, z=0.55),
-            camera=dict(eye=dict(x=-1.2 * d, y=-1.2 * d, z=0.7 * d), center=dict(x=0, y=0, z=-0.15)),
-        ),
-        height=620, margin=dict(l=10, r=10, b=90, t=10),
-        legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="center", x=0.5),
-    )
-    with plot_c3:
-        st.plotly_chart(fig_p, use_container_width=True, config=PLOTLY_3D_CONFIG, key="plot_oos")
-
-    st.markdown("#### Notes")
-    st.write(
-        f"* {SPLIT_FRAC:.0%} of quotes are used for training (grey) and {1-SPLIT_FRAC:.0%} are held out (cyan). "
-        f"The split is random with seed {SPLIT_SEED}.\n"
-        "* Test points sit between training quotes, so this measures interpolation, not extrapolation to unquoted "
-        "strikes and maturities.\n"
-        "* The two fitted surfaces look almost identical in price space. The difference is in the derivatives; "
-        "see the convexity panel and the local volatility surface."
-    )
-
-# =============================================================================
-# TAB 4: METHODOLOGY
-# =============================================================================
-with tab_notes:
-    st.subheader("Methodology & Model Notes")
-
-    st.markdown("### 1. Notation")
-    st.markdown(
-        r"""
-| Variable | Notation | Description |
-| :--- | :--- | :--- |
-| **Spot** | $S_0$ | Underlying (SPY) spot price. |
-| **Strike** | $K$ | Option strike. |
-| **Moneyness** | $m = K/S_0$ | $m<1$: ITM call / OTM put; $m>1$: OTM call. |
-| **Maturity** | $T$ | Time to expiry in years. |
-| **Normalized price** | $c = C/S_0$ | Call price scaled by spot. |
-| **Butterfly** | $\partial^2 c/\partial m^2$ | Proportional to the risk-neutral density. |
-| **Calendar term** | $\partial_T c + qc + (r-q)m\,\partial_m c$ | Dupire numerator; must be non-negative. |
-| **Local vol** | $\sigma_{\text{loc}}(T,m)$ | Dupire diffusion coefficient. |
-"""
-    )
-
-    st.markdown("---")
-    st.markdown("### 2. Model & Loss")
-    c1, c2 = st.columns(2)
+    c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
     with c1:
-        st.write(
-            "A 4-hidden-layer, 64-unit MLP with Softplus activations (smooth, so second derivatives are well-defined). "
-            "Inputs $(T, m)$ are standardized inside the forward pass. The output is the normalized call price $c$. "
-            "An earlier architecture with a hard intrinsic-value floor was abandoned: dividing by near-zero vega in the deep OTM "
-            "wings caused gradient collapse."
-        )
-        st.write(
-            "Training minimizes data MSE plus soft penalties, evaluated by autograd on a collocation grid:"
-        )
-        st.latex(
-            r"\mathcal{L} = \mathcal{L}_{\text{MSE}} + \lambda_{\text{fly}}\,\mathcal{L}_{\text{fly}} + \lambda_{\text{cal}}\,\mathcal{L}_{\text{cal}} "
-            r"+ \lambda_{\text{bull}}\,\mathcal{L}_{\text{bull}} + \lambda_{\text{bounds}}\,\mathcal{L}_{\text{bounds}}"
-        )
+        T_sel = st.slider("Maturity T (years)", T_LO, T_HI, float(np.clip(0.45, T_LO, T_HI)), step=0.01)
     with c2:
-        st.latex(r"\text{Butterfly: } \frac{\partial^2 c}{\partial m^2} \ge 0")
-        st.latex(r"\text{Calendar: } \frac{\partial c}{\partial T} + qc + (r-q)\,m\frac{\partial c}{\partial m} \ge 0")
-        st.latex(r"\text{Bull: } -e^{-rT} \le \frac{\partial c}{\partial m} \le 0")
-        st.latex(r"\text{Bounds: } \mathcal{L}_{\text{bounds}} = \text{ReLU}(\text{intrinsic} - c)^2 + \text{ReLU}(-c)^2")
+        wide = st.toggle(f"Extend strikes to m {WIDE_M_RANGE[0]}–{WIDE_M_RANGE[1]}",
+                         help="Beyond the quoted strikes the surface is pure extrapolation.")
 
-    st.markdown("---")
-    st.markdown("### 3. Data")
-    st.write(
-        "Strictly OTM SPY options: calls for $m \\ge 1$ and put-call-parity-converted puts for $m < 1$. "
-        "Quotes require valid bid/ask and a relative spread of at most 25%. Mid prices are normalized by spot."
+    m_s = np.linspace(*(WIDE_M_RANGE if wide else (M_LO, M_HI)), 250)
+    T_s = np.full_like(m_s, T_sel)
+    curves = {}
+    for k, mdl in models.items():
+        c, c_T, c_m, c_mm = derivatives(mdl, T_s, m_s)
+        curves[k] = {"c": c, "c_mm": c_mm, "iv": [implied_vol(ci, mi, T_sel) for ci, mi in zip(c, m_s)],
+                     "res": residuals(T_s, m_s, c, c_T, c_m, c_mm)}
+    lower = np.maximum(0.0, np.exp(-Q_DIV * T_sel) - m_s * np.exp(-R_RATE * T_sel))
+    near = df_market[(df_market["T"] - T_sel).abs() <= 0.03]
+    near_iv = [implied_vol(c, m, T) for c, m, T in zip(near["normalized_price"], near["moneyness"], near["T"])]
+
+    fig = make_subplots(rows=1, cols=3, horizontal_spacing=0.07,
+                        subplot_titles=("Price c = C/S₀", "Convexity ∂²c/∂m² (density)", "Implied volatility"))
+    quote_marker = dict(size=5, color=MUTED, opacity=0.55)
+    fig.add_trace(go.Scatter(x=near["moneyness"], y=near["normalized_price"], mode="markers",
+                             name="Quotes within ±0.03 y", marker=quote_marker), 1, 1)
+    fig.add_trace(go.Scatter(x=m_s, y=lower, mode="lines", name="No-arbitrage lower bound",
+                             line=dict(color=MUTED, width=1, dash="dot")), 1, 1)
+    fig.add_trace(go.Scatter(x=near["moneyness"], y=near_iv, mode="markers", showlegend=False,
+                             marker=quote_marker), 1, 3)
+    for k, label, dash in (("PINN", "Penalized network", "solid"), ("Baseline", "Baseline MLP", "dash")):
+        line = dict(color=MODEL_COLORS[k], width=2.2, dash=dash)
+        fig.add_trace(go.Scatter(x=m_s, y=curves[k]["c"], mode="lines", name=label, line=line), 1, 1)
+        fig.add_trace(go.Scatter(x=m_s, y=curves[k]["c_mm"], mode="lines", showlegend=False, line=line), 1, 2)
+        fig.add_trace(go.Scatter(x=m_s, y=curves[k]["iv"], mode="lines", showlegend=False, line=line), 1, 3)
+    fig.add_hline(y=0, line=dict(color=INK, width=0.8), row=1, col=2)
+    fig.update_xaxes(title_text="m = K/S₀", fixedrange=True)
+    fig.update_yaxes(fixedrange=True)
+    fig.update_yaxes(tickformat=".0%", row=1, col=3)
+    fig.update_annotations(font=dict(size=13, family=FONT))
+    st.plotly_chart(style(fig, 420), width="stretch", config=PLOT_2D)
+
+    n_fly = {k: int((v["res"]["butterfly"] < -TOL).sum()) for k, v in curves.items()}
+    n_sub = {k: int((v["res"]["price_bound"] < -TOL).sum()) for k, v in curves.items()}
+    prose(caption=True, text=
+        f"At T = {T_sel:.2f} ({T_sel * 365:.0f} days), of {len(m_s)} strike nodes: negative density on "
+        f"{n_fly['PINN']} (penalized) and {n_fly['Baseline']} (baseline); price below the lower bound on "
+        f"{n_sub['PINN']} and {n_sub['Baseline']}. Gaps in the implied-vol curves are prices with no implied vol."
     )
 
-    st.markdown("---")
-    st.markdown("### 4. Findings and Limitations")
-    findings = []
-    if "pinn" in _seed_sum and "baseline" in _seed_sum:
-        _p, _b = _seed_sum["pinn"], _seed_sum["baseline"]
-        findings.append(
-            f"Over {_p['n_seeds']} training seeds (fixed split), butterfly violations cover "
-            f"{_b['viol_butterfly']['mean']:.1f}% ± {_b['viol_butterfly']['std']:.1f}% of the quoted-domain grid for the baseline MLP "
-            f"and {_p['viol_butterfly']['mean']:.1f}% ± {_p['viol_butterfly']['std']:.1f}% for the penalized network; "
-            f"calendar violations {_b['viol_calendar']['mean']:.1f}% ± {_b['viol_calendar']['std']:.1f}% versus "
-            f"{_p['viol_calendar']['mean']:.1f}% ± {_p['viol_calendar']['std']:.1f}%."
+    st.subheader("Whole-grid audit of these two checkpoints")
+    for title, rng in (("Quoted strikes", (M_LO, M_HI)), (f"Extended strikes, m {WIDE_M_RANGE[0]}–{WIDE_M_RANGE[1]}", WIDE_M_RANGE)):
+        a_p, a_b = audit("PINN", *rng), audit("Baseline", *rng)
+        tbl = pd.DataFrame({"Baseline MLP": a_b, "Penalized network": a_p}).rename(index=CONSTRAINT_LABELS)
+        st.markdown(f"**{title}**, % of a {GRID_N}×{GRID_N} grid")
+        st.table(tbl.style.format("{:.2f}"))
+
+# ----------------------------------------------------------------------------- local vol
+with tab_dupire:
+    st.subheader("Dupire local volatility")
+    st.latex(r"\sigma_{\mathrm{loc}}^2(T, m) = \frac{2\left(\partial_T c + q\,c + (r - q)\, m\, \partial_m c\right)}"
+             r"{m^2\, \partial_{mm} c}")
+    fig_d = make_subplots(rows=1, cols=2, shared_yaxes=True, horizontal_spacing=0.04,
+                          subplot_titles=("Penalized network", "Baseline MLP"))
+    stats = {}
+    for col, key in ((1, "PINN"), (2, "Baseline")):
+        T_mesh, m_mesh, sig = dupire_grid(key)
+        ok = np.isfinite(sig)
+        stats[key] = (ok.mean(), (sig[ok] > SIGMA_COLOR_MAX).mean() if ok.any() else 0.0)
+        # grid() rows are m and columns are T; Heatmap wants z[T][m], hence sig.T
+        fig_d.add_trace(go.Heatmap(
+            x=m_mesh[:, 0], y=T_mesh[0], z=sig.T, zmin=0, zmax=SIGMA_COLOR_MAX, colorscale="Cividis",
+            showscale=col == 1, colorbar=dict(title="σ_loc", tickformat=".0%", thickness=12, len=0.9),
+            hovertemplate="m %{x:.3f}<br>T %{y:.2f} y<br>σ_loc %{z:.1%}<extra></extra>",
+        ), 1, col)
+    fig_d.update_xaxes(title_text="m = K/S₀", fixedrange=True, showgrid=False)
+    fig_d.update_yaxes(fixedrange=True, showgrid=False)
+    fig_d.update_yaxes(title_text="T (years)", row=1, col=1)
+    fig_d.update_annotations(font=dict(size=13, family=FONT))
+    st.plotly_chart(style(fig_d, 480), width="stretch", config=PLOT_2D)
+    prose(caption=True, text=
+        f"Blank cells are where local vol is undefined: the numerator is not positive (calendar arbitrage) or the "
+        f"density is at or below 1e-6. They are masked, not clipped or smoothed. Defined on {stats['PINN'][0]:.0%} of "
+        f"the grid for the penalized network and {stats['Baseline'][0]:.0%} for the baseline (T ≥ {DUPIRE_T_MIN}). "
+        f"The colour scale saturates at {SIGMA_COLOR_MAX:.0%}, which {stats['PINN'][1]:.1%} and "
+        f"{stats['Baseline'][1]:.1%} of defined cells exceed. Second derivatives are noisy where quotes are sparse."
+    )
+
+# ----------------------------------------------------------------------------- held-out errors
+with tab_errors:
+    st.subheader("Where each model misses")
+    errs = heldout_errors()
+    fig_e = make_subplots(rows=1, cols=3, shared_yaxes=True, horizontal_spacing=0.03, subplot_titles=list(errs))
+    for col, (name, e) in enumerate(errs.items(), start=1):
+        ok = np.isfinite(e)
+        fig_e.add_trace(go.Scatter(
+            x=df_test["moneyness"][ok], y=df_test["T"][ok], mode="markers", showlegend=False,
+            marker=dict(size=6, color=e[ok], cmin=-5, cmax=5, line=dict(width=0),
+                        colorscale=[[0, BASE_C], [0.5, "#EFEDE7"], [1, PINN_C]],
+                        showscale=col == 1, colorbar=dict(title="model − market<br>(vol pts)", thickness=12, len=0.9)),
+            hovertemplate="m %{x:.3f}<br>T %{y:.2f} y<br>error %{marker.color:.2f} vol pts<extra></extra>",
+        ), 1, col)
+        if (~ok).any():
+            fig_e.add_trace(go.Scatter(
+                x=df_test["moneyness"][~ok], y=df_test["T"][~ok], mode="markers", showlegend=col == 2,
+                name="No implied vol (price at or below intrinsic)",
+                marker=dict(symbol="x-thin", size=6, line=dict(width=1, color=MUTED)), hoverinfo="skip",
+            ), 1, col)
+    fig_e.update_xaxes(title_text="m = K/S₀", fixedrange=True)
+    fig_e.update_yaxes(fixedrange=True, type="log", tickvals=[0.02, 0.05, 0.1, 0.25, 0.5, 1])
+    fig_e.update_yaxes(title_text="T (years, log scale)", row=1, col=1)
+    fig_e.update_annotations(font=dict(size=13, family=FONT))
+    st.plotly_chart(style(fig_e, 460), width="stretch", config=PLOT_2D)
+    prose(caption=True, text=
+        f"The {len(df_test)} held-out quotes of the random split (seed {SPLIT_SEED}), coloured by implied-vol error of "
+        "the shipped seed-42 networks and of the quadratic fit on the training quotes. Blue: model too high, red: too "
+        "low; the scale is clipped at ±5 vol points. Crosses are quotes where the model price is at or below "
+        "intrinsic, so it has no implied vol; they are left out of every error figure."
+    )
+
+# ----------------------------------------------------------------------------- method
+with tab_method:
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.subheader("Model and training")
+        st.markdown(
+            "An MLP with 4 hidden layers of 64 units and Softplus activations, so second derivatives exist "
+            "everywhere. Input (T, m), output the normalized call price c = C/S₀ with m = K/S₀.\n\n"
+            "Loss: relative squared price error on the training quotes, plus squared hinge penalties on each "
+            "no-arbitrage condition, evaluated by autograd at 2,000 random collocation points redrawn every epoch "
+            "over the quoted (T, m) box. Full-batch Adam, learning rate 3e-3 with cosine decay, 4,000 epochs. "
+            "The baseline is the same network and seed without the penalties."
         )
-    else:
-        findings.append("Multi-seed results are not loaded. Run `python scripts/run_seeds.py` to generate them.")
-    findings.append("The live audit in the first tab recomputes the violation rates from the shipped checkpoints.")
-    _q = RESULTS.get("quadratic")
-    if _q and _shipped:
-        findings.append(
-            f"On shared held-out quotes, a per-expiry quadratic fit has lower IV RMSE ({_q['test']:.2f} vol pts) than the PINN "
-            f"({_shipped['PINN']['test']:.2f}) and the baseline MLP ({_shipped['Baseline']['test']:.2f}). The quadratic cannot "
-            "price a new maturity, has no cross-maturity structure, and does not yield a local volatility surface. "
-            "The networks trade fit accuracy for a single continuous surface."
+        st.latex(r"\mathcal{L} = \mathcal{L}_{\mathrm{data}} + \sum_{k} \lambda_k \, \frac{1}{N}\sum_{i=1}^{N} "
+                 r"\mathrm{ReLU}\big(-g_k(T_i, m_i)\big)^2")
+        st.markdown(
+            "Each $g_k$ is one condition written as $g_k \\ge 0$ (butterfly, calendar, the two bull-spread bounds, "
+            "the price bound) and $(T_i, m_i)$ are the $N = 2000$ collocation points."
         )
-    findings += [
-        "The constraints are soft penalties, not guarantees, and are enforced only where the collocation grid samples. "
-        "Outside the quoted strikes both models still produce price-bound violations; the extended-domain audit reports the rates.",
-        "Local volatility is numerically fragile. Invalid nodes are masked, not clipped.",
-        "The data is a single-day snapshot with constant r and q, and the American-exercise bias is not corrected.",
-        "IV RMSE comes from `scripts/eval_iv_rmse.py` (one training seed). The app recomputes only the arbitrage "
-        "diagnostics and the surfaces.",
-    ]
-    st.write("\n".join(f"* {f}" for f in findings))
+        st.subheader("Data")
+        st.markdown(
+            f"SPY option chain from Yahoo Finance via yfinance, captured {SNAPSHOT:%d %B %Y} at {SNAPSHOT:%H:%M} UTC, "
+            "after the US close. Expiries from 8 to 477 days, strikes within ±20% of spot. Quotes need a bid, an ask "
+            "above it, open interest of at least 10 and a spread of at most 25% of mid. Calls are used above spot; "
+            "puts below spot are converted to calls with put-call parity. Prices are bid-ask mids divided by spot."
+        )
+    with right:
+        st.subheader("Limitations")
+        st.markdown(
+            "- **American exercise.** SPY options are American; put-call parity and Dupire assume European "
+            "exercise. The early-exercise premium biases the converted puts. Not corrected.\n"
+            "- **Soft constraints.** Penalties reduce violations where collocation points land. They guarantee "
+            "nothing, and outside the quoted strikes violations return.\n"
+            "- **One snapshot.** One day, flat r and q, after-hours quotes, no bid-ask-aware loss.\n"
+            "- **Accuracy.** The networks are several times less accurate than a per-expiry quadratic, including on "
+            "unseen expiries (Results tab). Training on price error weights short, low-vega options poorly in vol terms.\n"
+            "- **Local vol is fragile.** It divides by a second derivative. Nodes are masked where it is undefined, "
+            "and maturities below 0.10 years are left out."
+        )
+        st.subheader("Checks")
+        st.markdown(
+            "`python -m scripts.sanity_test` feeds an exact Black-Scholes surface (σ = 20%) through the same autograd "
+            "and local-vol code used here and recovers 20% to within 1e-14. It tests the formula, not a trained "
+            "network. `python -m pytest` runs the unit tests."
+        )

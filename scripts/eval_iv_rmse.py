@@ -17,76 +17,14 @@ import json
 import numpy as np
 import pandas as pd
 
-from src.bs_utils import bs_call_norm
-from src.config import ATM_BAND, CSV_PATH, MODEL_DIR, Q_DIV as Q, R_RATE as R, RESULTS_DIR, TOL
+from src.config import ATM_BAND, CSV_PATH, MODEL_DIR, RESULTS_DIR
+from src.quadratic import fit_quadratics, quadratic_arbitrage, quadratic_iv
 from src.surface import load_model, market_iv, model_iv, split_quotes
 
 N_BOOT = 2000
 BUCKETS = [("T<=0.25", 0.0, 0.25), ("0.25<T<=0.75", 0.25, 0.75), ("T>0.75", 0.75, 1e9)]
 MODEL_PATHS = {"PINN": MODEL_DIR / "pinn_spy_surface.pth", "Baseline": MODEL_DIR / "baseline_spy_surface.pth"}
 OUT_PATH = RESULTS_DIR / "results.json"
-
-
-def fit_quadratics(df_train):
-    """Per-expiry quadratic in moneyness on implied variance, fit on the TRAIN split only."""
-    fits = {}
-    d = df_train.dropna(subset=["market_iv"])
-    for T_val, g in d.groupby(d["T"].round(6)):
-        if len(g) <= 3 or g["moneyness"].nunique() < 3:
-            continue
-        coef = np.polyfit(g["moneyness"], g["market_iv"] ** 2, 2)
-        fits[float(T_val)] = (coef, float(g["moneyness"].min()), float(g["moneyness"].max()))
-    return fits
-
-
-def quadratic_iv(fits, df):
-    pred = np.full(len(df), np.nan)
-    T_round = df["T"].round(6).values
-    m = df["moneyness"].values
-    for T_val, (coef, _, _) in fits.items():
-        sel = T_round == T_val
-        if sel.any():
-            pred[sel] = np.sqrt(np.clip(np.polyval(coef, m[sel]), 1e-4, None))
-    return pred
-
-
-def quadratic_arbitrage(fits, n_grid=200):
-    """Static-arbitrage check of the per-expiry fits, inside each expiry's quoted strike range.
-
-    Butterfly: second difference of the BS call price in m must be >= 0.
-    Calendar : c * exp(qT) at fixed forward moneyness k = m * exp(-(r-q)T) must not fall with T.
-    """
-    bf_viol = bf_tot = 0
-    for T_val, (coef, lo, hi) in fits.items():
-        m = np.linspace(lo, hi, n_grid)
-        h = m[1] - m[0]
-        iv = np.sqrt(np.clip(np.polyval(coef, m), 1e-4, None))
-        c = bs_call_norm(iv, m, T_val)
-        dens = (c[2:] - 2 * c[1:-1] + c[:-2]) / h ** 2
-        bf_viol += int((dens < -TOL).sum())
-        bf_tot += len(dens)
-
-    cal_viol = cal_tot = 0
-    Ts = sorted(fits)
-    for T1, T2 in zip(Ts[:-1], Ts[1:]):
-        (c1, lo1, hi1), (c2, lo2, hi2) = fits[T1], fits[T2]
-        k_lo = max(lo1 * np.exp(-(R - Q) * T1), lo2 * np.exp(-(R - Q) * T2))
-        k_hi = min(hi1 * np.exp(-(R - Q) * T1), hi2 * np.exp(-(R - Q) * T2))
-        if k_hi <= k_lo:
-            continue
-        k = np.linspace(k_lo, k_hi, n_grid)
-        m1, m2 = k * np.exp((R - Q) * T1), k * np.exp((R - Q) * T2)
-        iv1 = np.sqrt(np.clip(np.polyval(c1, m1), 1e-4, None))
-        iv2 = np.sqrt(np.clip(np.polyval(c2, m2), 1e-4, None))
-        p1 = bs_call_norm(iv1, m1, T1) * np.exp(Q * T1)
-        p2 = bs_call_norm(iv2, m2, T2) * np.exp(Q * T2)
-        cal_viol += int((p2 < p1 - TOL).sum())
-        cal_tot += len(k)
-    return {
-        "n_expiries": len(fits),
-        "butterfly_viol_pct": 100.0 * bf_viol / max(bf_tot, 1),
-        "calendar_viol_pct": 100.0 * cal_viol / max(cal_tot, 1),
-    }
 
 
 def rmse_pts(err):

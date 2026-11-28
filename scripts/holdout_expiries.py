@@ -22,31 +22,14 @@ import json
 import numpy as np
 import pandas as pd
 
-from scripts.eval_iv_rmse import fit_quadratics, rmse_pts
-from src.config import CSV_PATH, Q_DIV, R_RATE, RESULTS_DIR
+from scripts.eval_iv_rmse import rmse_pts
+from src.config import CSV_PATH, RESULTS_DIR
+from src.quadratic import fit_quadratics, interpolated_iv
 from src.surface import market_iv, model_iv
 from src.train import train_model
 
 HOLDOUT_IDX = (2, 5, 8, 11, 14, 17)  # positions in the sorted list of 19 expiries; all interior
 OUT_JSON = RESULTS_DIR / "holdout_expiries.json"
-
-
-def interpolated_quadratic_iv(fits, df):
-    """Implied vol at unseen expiries from the two neighbouring quadratic fits."""
-    Ts = np.array(sorted(fits))
-    out = np.full(len(df), np.nan)
-    for i, (T, m) in enumerate(zip(df["T"].values, df["moneyness"].values)):
-        j = np.searchsorted(Ts, T)
-        if j == 0 or j == len(Ts):
-            continue  # no neighbour on one side: would be extrapolation
-        k = m * np.exp(-(R_RATE - Q_DIV) * T)
-        w = []
-        for Tn in (Ts[j - 1], Ts[j]):
-            m_n = k * np.exp((R_RATE - Q_DIV) * Tn)
-            w.append(max(np.polyval(fits[Tn][0], m_n), 1e-4) * Tn)
-        a = (T - Ts[j - 1]) / (Ts[j] - Ts[j - 1])
-        out[i] = np.sqrt(((1 - a) * w[0] + a * w[1]) / T)
-    return out
 
 
 def main():
@@ -65,7 +48,7 @@ def main():
     print(f"Train: {len(df_train)} quotes on {len(expiries) - len(held)} expiries | test: {len(df_test)} quotes")
 
     iv_mkt = df_test["market_iv"].values
-    iv_quad = interpolated_quadratic_iv(fit_quadratics(df_train), df_test)
+    iv_quad = interpolated_iv(fit_quadratics(df_train), df_test)
     T_test = df_test["T"].round(6).values
 
     runs = []
