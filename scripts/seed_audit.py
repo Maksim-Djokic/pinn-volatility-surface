@@ -81,7 +81,7 @@ def main():
             metrics[name]["bounds"].append(pv)
             metrics[name]["sig"].append(si)
             metrics[name]["iv_rmse"].append(rmse)
-            print(f"Seed {seed:5d} | {name:4s} -> Fly: {fl:4d} | Cal: {cl:4d} | Bull: {bl:4d} | Bounds: {pv:4d} | SigInv: {si:4d} | IV RMSE: {rmse:.6f}")
+            print(f"Seed {seed:5d} | {name:4s} -> Fly: {fl:4d} | Cal: {cl:4d} | Bull: {bl:4d} | Bounds: {pv:4d} | SigInv: {si:4d} | IV RMSE: {rmse:.2f} vol pts")
 
     print("\n=== AGGREGATED METRICS (MEAN ± STD) ===")
     for name in ["Base", "PINN"]:

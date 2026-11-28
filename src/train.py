@@ -50,6 +50,7 @@ def invert_iv(c_norm: float, m: float, t_val: float, r: float = R_RATE, q: float
 
 
 def compute_iv_rmse(model: OptionPricingPINN, sub_df: pd.DataFrame, r: float = R_RATE, q: float = Q_DIV) -> float:
+    """IV RMSE in vol points (1 vol point = 0.01 of implied vol)."""
     if sub_df.empty:
         return float("nan")
     x_t = torch.tensor(sub_df[["T", "moneyness"]].values, dtype=torch.float32)
@@ -62,7 +63,7 @@ def compute_iv_rmse(model: OptionPricingPINN, sub_df: pd.DataFrame, r: float = R
         iv_mkt = invert_iv(float(row.normalized_price), float(row.moneyness), float(row.T), r, q)
         if not np.isnan(iv_pred) and not np.isnan(iv_mkt):
             sq_errs.append((iv_pred - iv_mkt) ** 2)
-    return float(np.sqrt(np.mean(sq_errs))) if sq_errs else float("nan")
+    return float(100.0 * np.sqrt(np.mean(sq_errs))) if sq_errs else float("nan")
 
 
 def train(
@@ -107,7 +108,7 @@ def train(
         if epoch % 500 == 0 or epoch == epochs:
             model.eval()
             tr_iv_rmse = compute_iv_rmse(model, df_train)
-            print(f"[{tag}] Epoch {epoch:4d}/{epochs} | Train IV RMSE: {tr_iv_rmse:.6f}")
+            print(f"[{tag}] Epoch {epoch:4d}/{epochs} | Train IV RMSE: {tr_iv_rmse:.2f} vol pts")
 
     model.eval()
     if save_path:
