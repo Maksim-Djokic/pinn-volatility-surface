@@ -68,8 +68,8 @@ def test_init_seed_changes_weights_but_training_is_deterministic():
 
 
 def test_variant_names():
-    assert parse_variant("pinn_wide_vega") == {"penalties": True, "wide": True, "vega": True}
-    assert parse_variant("baseline") == {"penalties": False, "wide": False, "vega": False}
+    assert parse_variant("pinn_wide_vega") == {"penalties": True, "wide": True, "vega": True, "hard": False}
+    assert parse_variant("baseline") == {"penalties": False, "wide": False, "vega": False, "hard": False}
 
 
 def test_implied_vol_round_trip():
@@ -154,3 +154,18 @@ def test_upper_bound_residual():
     T, m = np.array([0.5]), np.array([1.0])
     res = residuals(T, m, c=np.array([1.5]), c_T=np.zeros(1), c_m=-np.full(1, 0.5), c_mm=np.ones(1))
     assert res["price_upper"][0] < 0
+
+
+def test_hard_floor_holds_by_construction():
+    torch.manual_seed(0)
+    model = OptionPricingPINN(hard_floor=True)
+    with torch.no_grad():
+        for layer in model.net:
+            if isinstance(layer, torch.nn.Linear):
+                layer.weight.normal_(0, 3)  # an arbitrary, badly scaled network
+    T = np.random.default_rng(0).uniform(0.02, 1.5, 2000)
+    m = np.random.default_rng(1).uniform(0.6, 1.5, 2000)
+    c, *_ = derivatives(model, T, m)
+    lower = np.maximum(0.0, np.exp(-Q_DIV * T) - m * np.exp(-R_RATE * T))
+    assert (c > lower).all()
+    assert parse_variant("pinn_hard")["hard"]

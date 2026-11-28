@@ -21,7 +21,7 @@ def split_quotes(df: pd.DataFrame, seed: int = SPLIT_SEED):
 
 def load_model(path) -> OptionPricingPINN:
     ckpt = torch.load(path, map_location="cpu", weights_only=True)
-    model = OptionPricingPINN()
+    model = OptionPricingPINN(hard_floor=ckpt.get("config", {}).get("hard_floor", False))
     model.load_state_dict(ckpt["model_state_dict"])
     model.eval()
     return model

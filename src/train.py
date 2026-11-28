@@ -1,10 +1,12 @@
 """Training for the unconstrained baseline MLP and the penalized (PINN) network.
 
-Variant names are composed from:  baseline | pinn   [_wide]  [_vega]
+Variant names are composed from:  baseline | pinn   [_wide]  [_vega]  [_hard]
     baseline   data loss only
     pinn       data loss + static-arbitrage penalties on collocation points
     _wide      collocation points cover m in [0.6, 1.5] instead of the quoted strike range
     _vega      data loss weighted by 1/vega^2 (approximately an implied-vol-space loss)
+    _hard      price floor built into the network output (see OptionPricingPINN), so the
+               lower bound and positivity hold by construction instead of by penalty
 
 Defaults: `python -m src.train` (from the repo root) trains `baseline` and `pinn` with init
 seed 42 and split seed 42, and writes models/*_spy_surface.pth, the checkpoints the app loads.
@@ -40,12 +42,12 @@ def parse_variant(name):
     base, flags = parts[0], set(parts[1:])
     if base not in ("baseline", "pinn"):
         raise ValueError(f"unknown variant '{name}'")
-    unknown = flags - {"wide", "vega"}
+    unknown = flags - {"wide", "vega", "hard"}
     if unknown:
         raise ValueError(f"unknown flags {unknown} in '{name}'")
     if base == "baseline" and "wide" in flags:
         raise ValueError("'wide' collocation only applies to penalized variants")
-    return {"penalties": base == "pinn", "wide": "wide" in flags, "vega": "vega" in flags}
+    return {"penalties": base == "pinn", "wide": "wide" in flags, "vega": "vega" in flags, "hard": "hard" in flags}
 
 
 def vega_weights(df_train, floor):
@@ -64,7 +66,7 @@ def make_config(variant, seed, split_seed, epochs, lr, n_col, vega_floor):
         "variant": variant, "seed": seed, "split_seed": split_seed, "epochs": epochs, "lr": lr,
         "n_collocation": n_col, "lambdas": LAMBDAS if cfg["penalties"] else None,
         "wide_collocation": cfg["wide"], "vega_weighted": cfg["vega"],
-        "vega_floor": vega_floor if cfg["vega"] else None,
+        "vega_floor": vega_floor if cfg["vega"] else None, "hard_floor": cfg["hard"],
     }
 
 
@@ -85,7 +87,7 @@ def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=4000, lr=3e-3, n
     if cfg["vega"]:
         w_tr = torch.tensor(vega_weights(df_train, vega_floor), dtype=torch.float32).unsqueeze(1)
 
-    model = OptionPricingPINN()
+    model = OptionPricingPINN(hard_floor=cfg["hard"])
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
 
