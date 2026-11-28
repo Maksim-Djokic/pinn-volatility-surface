@@ -137,3 +137,20 @@ def test_data_loader_filters_and_converts_puts(monkeypatch, tmp_path):
     T = put["T"]
     assert abs(put["normalized_price"] - (0.0105 + np.exp(-Q_DIV * T) - 0.9 * np.exp(-R_RATE * T))) < 1e-12
     assert (tmp_path / "spy.csv").exists()
+
+
+def test_vectorized_implied_vol_matches_inputs_and_flags_bad_prices():
+    m = np.array([0.9, 1.0, 1.1, 1.0])
+    T = np.array([0.1, 0.5, 1.0, 0.5])
+    iv = np.array([0.3, 0.2, 0.15, 0.2])
+    c = bs_call_norm(iv, m, T)
+    c[3] = 2.0  # above the discounted stock: no implied vol exists
+    out = implied_vol(c, m, T)
+    np.testing.assert_allclose(out[:3], iv[:3], atol=1e-10)
+    assert np.isnan(out[3])
+
+
+def test_upper_bound_residual():
+    T, m = np.array([0.5]), np.array([1.0])
+    res = residuals(T, m, c=np.array([1.5]), c_T=np.zeros(1), c_m=-np.full(1, 0.5), c_mm=np.ones(1))
+    assert res["price_upper"][0] < 0

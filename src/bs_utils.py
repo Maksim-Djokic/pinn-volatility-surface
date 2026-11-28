@@ -1,6 +1,5 @@
 """Black-Scholes helpers in normalized units (price c = C/S0, strike m = K/S0)."""
 import numpy as np
-from scipy.optimize import brentq
 from scipy.stats import norm
 
 from src.config import Q_DIV, R_RATE
@@ -20,12 +19,24 @@ def vega_norm(iv, m, T, r=R_RATE, q=Q_DIV):
     return np.exp(-q * T) * norm.pdf(d1) * np.sqrt(T)
 
 
-def implied_vol(c_norm, m, T, r=R_RATE, q=Q_DIV):
-    """Implied vol (decimal) from a normalized call price; NaN if at/below intrinsic or no root."""
-    intrinsic = max(0.0, np.exp(-q * T) - m * np.exp(-r * T))
-    if not np.isfinite(c_norm) or c_norm <= intrinsic or c_norm <= 0:
-        return np.nan
-    try:
-        return brentq(lambda v: bs_call_norm(v, m, T, r, q) - c_norm, 1e-4, 3.0)
-    except (ValueError, RuntimeError):
-        return np.nan
+def implied_vol(c_norm, m, T, r=R_RATE, q=Q_DIV, lo=1e-4, hi=3.0, iters=80):
+    """Black-Scholes implied vol (decimal) from normalized call prices, vectorized.
+
+    Bisection on [lo, hi]: the call price is increasing in vol, so it always converges
+    (80 halvings of a width-3 bracket is below 1e-23). NaN where the price is at or below
+    intrinsic, non-finite, or above the price at vol = hi (no root in the bracket).
+    Scalars in, float out; arrays in, array out.
+    """
+    c, m, T = np.broadcast_arrays(*(np.asarray(v, dtype=float) for v in (c_norm, m, T)))
+    intrinsic = np.maximum(0.0, np.exp(-q * T) - m * np.exp(-r * T))
+    ok = np.isfinite(c) & (c > intrinsic) & (c > 0) & (T > 0)
+    a, b = np.full(c.shape, lo), np.full(c.shape, hi)
+    with np.errstate(all="ignore"):
+        ok &= bs_call_norm(b, m, T, r, q) >= c
+        for _ in range(iters):
+            mid = 0.5 * (a + b)
+            above = bs_call_norm(mid, m, T, r, q) > c
+            b = np.where(above, mid, b)
+            a = np.where(above, a, mid)
+    out = np.where(ok, 0.5 * (a + b), np.nan)
+    return float(out) if out.ndim == 0 else out

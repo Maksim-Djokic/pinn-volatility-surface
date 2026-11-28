@@ -31,6 +31,7 @@ CONSTRAINT_LABELS = {
     "bull_upper": "Bull spread  ∂c/∂m ≤ 0",
     "bull_lower": "Bull spread  ∂c/∂m ≥ −e^(−rT)",
     "price_bound": "Price bound  c ≥ max(0, e^(−qT) − m e^(−rT))",
+    "price_upper": "Upper bound  c ≤ e^(−qT)",
 }
 VARIANT_LABELS = {
     "baseline": "Baseline MLP (data loss only)",

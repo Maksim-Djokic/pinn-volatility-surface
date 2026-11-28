@@ -45,6 +45,7 @@ def residuals(T, m, c, c_T, c_m, c_mm, r=R_RATE, q=Q_DIV) -> dict:
         "bull_upper": -c_m,                               # call price falls with strike
         "bull_lower": c_m + np.exp(-r * T),               # ... but not faster than the discount factor
         "price_bound": c - lower,                         # no-arbitrage lower bound on the price
+        "price_upper": np.exp(-q * T) - c,                # a call is worth at most the discounted stock
     }
 
 
@@ -81,8 +82,8 @@ def model_iv(model, df: pd.DataFrame) -> np.ndarray:
     x = torch.tensor(df[["T", "moneyness"]].values, dtype=torch.float32)
     with torch.no_grad():
         c = model(x).numpy().ravel()
-    return np.array([implied_vol(ci, mi, Ti) for ci, mi, Ti in zip(c, df["moneyness"], df["T"])])
+    return implied_vol(c, df["moneyness"].values, df["T"].values)
 
 
 def market_iv(df: pd.DataFrame) -> np.ndarray:
-    return np.array([implied_vol(c, m, T) for c, m, T in zip(df["normalized_price"], df["moneyness"], df["T"])])
+    return implied_vol(df["normalized_price"].values, df["moneyness"].values, df["T"].values)
