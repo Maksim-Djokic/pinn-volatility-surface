@@ -1,3 +1,4 @@
+"""Run from the repo root: python -m src.train"""
 import os
 import random
 import numpy as np

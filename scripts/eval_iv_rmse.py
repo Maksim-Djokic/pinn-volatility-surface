@@ -1,11 +1,10 @@
+"""Run from the repo root: python -m scripts.eval_iv_rmse"""
 import json
 import os
-import sys
 import numpy as np
 import pandas as pd
 import torch
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from src.pinn_model import OptionPricingPINN
 from src.train import Q_DIV, R_RATE, SPLIT_SEED, invert_iv, split_quotes
 

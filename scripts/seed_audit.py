@@ -1,12 +1,11 @@
+"""Run from the repo root: python -m scripts.seed_audit"""
 import json
 import os
-import sys
 import numpy as np
 import pandas as pd
 import torch
 from scipy.stats import wilcoxon
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from src.loss_functions import get_derivatives
 from src.pinn_model import OptionPricingPINN
 from src.train import Q_DIV, R_RATE, compute_iv_rmse, set_seed, split_quotes, train

@@ -117,7 +117,7 @@ def _load_checkpoint(path: str) -> OptionPricingPINN:
 def load_models():
     for p in (PINN_PATH, BASE_PATH):
         if not os.path.exists(p):
-            st.error(f"Model checkpoint missing: `{p}`. Run `python src/train.py` first.")
+            st.error(f"Model checkpoint missing: `{p}`. Run `python -m src.train` from the repo root first.")
             st.stop()
     return {"PINN": _load_checkpoint(PINN_PATH), "Baseline": _load_checkpoint(BASE_PATH)}
 
@@ -125,7 +125,7 @@ def load_models():
 @st.cache_data
 def load_market_data():
     if not os.path.exists(CSV_PATH):
-        st.error(f"Cached market dataset missing: `{CSV_PATH}`. Run `python src/data_loader.py` first.")
+        st.error(f"Cached market dataset missing: `{CSV_PATH}`. Run `python -m src.data_loader` from the repo root first.")
         st.stop()
     df = pd.read_csv(CSV_PATH)
     df_train = df.sample(frac=SPLIT_FRAC, random_state=SPLIT_SEED)

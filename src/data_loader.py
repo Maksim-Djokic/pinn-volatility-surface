@@ -1,3 +1,4 @@
+"""Run from the repo root: python -m src.data_loader (pulls a NEW live SPY snapshot and overwrites the CSV)."""
 import datetime
 import os
 import numpy as np
