@@ -10,8 +10,13 @@ RESULTS_DIR = ROOT / "results"
 R_RATE = 0.043  # risk-free rate, 3-month US Treasury yield
 Q_DIV = 0.012   # S&P 500 continuous dividend yield
 
-# Penalty weights for the arbitrage-penalized network.
-LAMBDAS = {"fly": 10.0, "cal": 2.0, "bull": 1.0, "bounds": 10.0}
+# Training. Set by hand during development; there is no separate validation split (see README).
+LAMBDAS = {"fly": 10.0, "cal": 2.0, "bull": 1.0, "bounds": 10.0}  # penalty weights
+EPOCHS = 4000          # full-batch Adam steps
+LR = 3e-3              # initial learning rate, cosine decay to LR_MIN
+LR_MIN = 1e-5
+N_COLLOCATION = 2000   # random (T, m) points per epoch where the penalties are evaluated
+HIDDEN_DIM, NUM_LAYERS = 64, 4
 
 # Random 80/20 split of quotes. Fixed, so every model is scored on the same test quotes.
 SPLIT_FRAC = 0.80

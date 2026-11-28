@@ -24,7 +24,7 @@ import pandas as pd
 import torch
 
 from src.bs_utils import implied_vol, vega_norm
-from src.config import CSV_PATH, LAMBDAS, MODEL_DIR, SPLIT_SEED, WIDE_M_RANGE
+from src.config import CSV_PATH, EPOCHS, LAMBDAS, LR, LR_MIN, MODEL_DIR, N_COLLOCATION, SPLIT_SEED, WIDE_M_RANGE
 from src.loss_functions import calculate_penalties, data_loss, get_derivatives
 from src.pinn_model import OptionPricingPINN
 from src.surface import split_quotes
@@ -70,7 +70,7 @@ def make_config(variant, seed, split_seed, epochs, lr, n_col, vega_floor):
     }
 
 
-def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=4000, lr=3e-3, n_col=2000,
+def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=EPOCHS, lr=LR, n_col=N_COLLOCATION,
                 vega_floor=0.05, log_every=500, df=None, df_train=None):
     """Train one variant. By default the training quotes are the 80% split of `df`; pass
     `df_train` to train on a different subset (the collocation box still covers all of `df`)."""
@@ -89,7 +89,7 @@ def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=4000, lr=3e-3, n
 
     model = OptionPricingPINN(hard_floor=cfg["hard"])
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=LR_MIN)
 
     # Collocation box = the quoted (T, m) range of the whole snapshot. It uses test inputs
     # (T, m) but never test prices.
@@ -146,9 +146,9 @@ def main():
     ap.add_argument("--variants", nargs="+", default=["baseline", "pinn"])
     ap.add_argument("--seed", type=int, default=42, help="initialization / collocation seed")
     ap.add_argument("--split-seed", type=int, default=SPLIT_SEED, help="train/test split seed (keep 42)")
-    ap.add_argument("--epochs", type=int, default=4000)
-    ap.add_argument("--lr", type=float, default=3e-3)
-    ap.add_argument("--n-collocation", type=int, default=2000)
+    ap.add_argument("--epochs", type=int, default=EPOCHS)
+    ap.add_argument("--lr", type=float, default=LR)
+    ap.add_argument("--n-collocation", type=int, default=N_COLLOCATION)
     ap.add_argument("--vega-floor", type=float, default=0.05)
     ap.add_argument("--log-every", type=int, default=500)
     ap.add_argument("--out-dir", default=str(MODEL_DIR))

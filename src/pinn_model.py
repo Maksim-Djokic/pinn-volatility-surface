@@ -4,14 +4,14 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from src.config import Q_DIV, R_RATE
+from src.config import HIDDEN_DIM, NUM_LAYERS, Q_DIV, R_RATE
 
 FLOOR_WIDTH = 0.04  # smoothing width of the hard price floor, times sqrt(T)
 TIME_VALUE_SCALE = 0.1  # time value = 0.1 sqrt(T) * smooth_relu(out): keeps the network output O(1)
 
 
 class OptionPricingPINN(nn.Module):
-    def __init__(self, hidden_dim: int = 64, num_layers: int = 4, hard_floor: bool = False):
+    def __init__(self, hidden_dim: int = HIDDEN_DIM, num_layers: int = NUM_LAYERS, hard_floor: bool = False):
         """hard_floor=False: the network output is the price; the lower bound is only penalized.
         hard_floor=True: c = smooth_floor(T, m) + time_value(T, net) with both terms positive, so
         c > max(0, e^(-qT) - m e^(-rT)) for every input, by construction."""

@@ -179,3 +179,18 @@ def test_svi_recovers_an_exact_svi_smile():
     k = np.log(m) - (R_RATE - Q_DIV) * T
     df = pd.DataFrame({"T": T, "moneyness": m, "market_iv": np.sqrt(svi_total_variance(params, k) / T)})
     np.testing.assert_allclose(smile_iv(fit_svi(df), df), df["market_iv"], atol=1e-5)
+
+
+def test_common_mask_scores_every_model_on_the_same_quotes():
+    from scripts.scoring import common_mask, score
+
+    df = pd.DataFrame({"spot": 100.0, "normalized_price": [0.05, 0.04, 0.03], "T": 0.5, "moneyness": 1.0})
+    iv_mkt = np.array([0.20, 0.20, 0.20])
+    ivs = {"a": np.array([0.21, np.nan, 0.20]), "b": np.array([0.22, 0.30, np.nan])}
+    prices = {"a": np.array([0.05, 0.0, 0.03]), "b": np.array([0.06, 0.04, 0.0])}
+    mask = common_mask(iv_mkt, ivs)
+    assert mask.tolist() == [True, False, False]
+    s = score(ivs, prices, df, iv_mkt, mask)
+    assert abs(s["a"]["iv_rmse"] - 1.0) < 1e-9 and abs(s["b"]["iv_rmse"] - 2.0) < 1e-9  # same quote for both
+    assert abs(s["a"]["coverage"] - 200 / 3) < 1e-9
+    assert abs(s["b"]["price_rmse_usd"] - np.sqrt((1.0 ** 2 + 0 + 3.0 ** 2) / 3)) < 1e-9  # all quotes, in $
