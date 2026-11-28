@@ -6,16 +6,18 @@ are right, the recovered local vol equals the input vol up to numerical error. R
 float64, because second derivatives in float32 can miss a tight tolerance.
 
 This checks the formula and the autograd code, not a trained network.
+Writes results/sanity_test.json.
 
 Usage (from the repo root):
     python -m scripts.sanity_test
 """
+import json
 import sys
 
 import numpy as np
 import torch
 
-from src.config import Q_DIV, R_RATE
+from src.config import Q_DIV, R_RATE, RESULTS_DIR
 from src.surface import derivatives, local_vol
 
 VOL = 0.20
@@ -55,7 +57,11 @@ def main():
     print(f"Max abs error      : {np.nanmax(err):.3e}")
     print(f"NaN nodes          : {n_nan}")
 
-    if n_nan == 0 and np.nanmax(err) < TOL:
+    passed = bool(n_nan == 0 and np.nanmax(err) < TOL)
+    (RESULTS_DIR / "sanity_test.json").write_text(json.dumps(
+        {"input_vol": VOL, "grid": "50 x 50, T 0.1-1.0, m 0.8-1.2, float64", "max_abs_error": float(np.nanmax(err)),
+         "nan_nodes": n_nan, "passed": passed}, indent=2))
+    if passed:
         print("PASSED")
         return 0
     print("FAILED")
