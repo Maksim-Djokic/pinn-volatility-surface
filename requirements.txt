@@ -1,5 +1,8 @@
-# Exact versions used for development (Python 3.12, macOS arm64, CPU torch).
-# requirements.lock has the full transitive set from the same environment.
+# Exact versions used for development (Python 3.12). requirements.lock has the full set.
+# The extra index gives the CPU-only torch wheel on Linux (CI, Streamlit Community Cloud)
+# instead of the multi-GB CUDA build; macOS gets the same version from either index.
+# Install with pip: pip install -r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
 numpy==2.5.5
 pandas==2.3.3
 torch==2.15.0
