@@ -1,4 +1,4 @@
-"""README figure: Dupire local vol of the shipped penalized network next to the baseline MLP.
+"""README figure: Dupire local vol of the three shipped seed-42 networks, side by side.
 
 Usage (from the repo root):
     python -m scripts.make_figure      # writes docs/local_vol.png
@@ -30,17 +30,18 @@ def main():
     cmap = plt.get_cmap("cividis").copy()
     cmap.set_bad(BLANK)
 
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True, constrained_layout=True)
-    for ax, (name, title) in zip(axes, (("pinn", "Penalized network"), ("baseline", "Baseline MLP (no penalties)"))):
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4), sharey=True, constrained_layout=True)
+    panels = (("pinn_hard", "Hard price floor"), ("pinn", "Soft penalties"), ("baseline", "No penalties"))
+    for ax, (name, title) in zip(axes, panels):
         model = load_model(MODEL_DIR / f"{name}_spy_surface.pth")
         sig = local_vol(m_mesh.ravel(), *derivatives(model, T_mesh, m_mesh)).reshape(N, N)
         im = ax.pcolormesh(m_mesh, T_mesh, np.ma.masked_invalid(sig), cmap=cmap, vmin=0, vmax=VMAX, shading="auto")
-        ax.set_title(f"{title}: defined on {np.isfinite(sig).mean():.0%} of the grid", loc="left", fontsize=10.5)
+        ax.set_title(f"{title}: defined on {np.isfinite(sig).mean():.0%}", loc="left", fontsize=10.5)
         ax.set_xlabel("Moneyness m = K / S₀")
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
     axes[0].set_ylabel("Maturity T (years)")
-    axes[1].text(0.85, 0.75, "undefined:\nnegative density", color=MUTED, fontsize=9, ha="center")
+    axes[2].text(0.85, 0.75, "undefined:\nnegative density", color=MUTED, fontsize=9, ha="center")
     cb = fig.colorbar(im, ax=axes, shrink=0.9, pad=0.02, format=lambda v, _: f"{v:.0%}")
     cb.set_label("Dupire local vol (saturates at 60%)")
     cb.outline.set_visible(False)

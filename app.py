@@ -412,8 +412,10 @@ with tab_dupire:
         + ", ".join(f"{stats[k][0]:.0%} ({NETS[k][0].lower()})" for k in NETS)
         + f" of the grid for T ≥ {DUPIRE_T_MIN}. The colour scale saturates at {SIGMA_COLOR_MAX:.0%}, which "
         + ", ".join(f"{stats[k][1]:.1%}" for k in NETS)
-        + " of defined cells exceed: the hard floor's local vol spikes near the forward at short maturities, where "
-        "its smoothed floor bends sharply. Second derivatives are noisy where quotes are sparse."
+        + " of defined cells exceed. The hard floor fits prices best but its local vol has a ridge along the "
+        "forward (m ≈ e^((r−q)T)): its smoothed price floor bends sharply there and Dupire divides by that "
+        "curvature. The soft-penalty network gives the cleanest surface. Second derivatives are noisy where quotes "
+        "are sparse."
     )
 
 # ----------------------------------------------------------------------------- held-out errors
