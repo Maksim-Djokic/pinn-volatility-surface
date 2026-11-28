@@ -12,6 +12,8 @@ class OptionPricingPINN(nn.Module):
         self.net = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # Fixed rescale so both inputs are roughly O(1). The constants were picked by hand, not
+        # derived from the data; changing them invalidates any saved checkpoint.
         t_std = (x[:, 0:1] - 0.5) / 0.4
         m_std = (x[:, 1:2] - 1.0) / 0.12
         x_std = torch.cat([t_std, m_std], dim=1)
