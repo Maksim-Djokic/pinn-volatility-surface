@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-import streamlit.components.v1 as components
 import torch
 from plotly.subplots import make_subplots
 from scipy.optimize import brentq
@@ -29,64 +28,7 @@ SIGMA_DISPLAY_MAX = 1.0
 COLOR_PINN = "#00E5FF"
 COLOR_BASE = "#FF5252"
 
-st.set_page_config(
-    page_title="PINN Volatility Surface",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
-
-st.markdown(
-    """
-<style>
-    [data-testid="collapsedControl"] { display: none; }
-    div[data-baseweb="tab-list"] {
-        background-color: #0E1117; border: 2px solid #30363D;
-        border-radius: 8px; padding: 6px; gap: 8px;
-    }
-    button[data-baseweb="tab"] {
-        border-radius: 6px !important; background-color: #161B22 !important;
-        color: #8B949E !important; font-weight: 700 !important;
-        font-size: 0.95rem !important; padding: 10px 20px !important;
-        border: 1px solid #30363D !important; transition: all 0.2s ease-in-out;
-    }
-    button[data-baseweb="tab"]:hover {
-        color: #FFFFFF !important; background-color: #21262D !important;
-    }
-    button[data-baseweb="tab"][aria-selected="true"] {
-        background-color: #0d2b35 !important; color: #00E5FF !important;
-        border: 1px solid #00E5FF !important;
-        box-shadow: 0 0 10px rgba(0, 229, 255, 0.2);
-    }
-</style>
-""",
-    unsafe_allow_html=True,
-)
-
-components.html(
-    """
-    <script>
-    const parentDoc = window.parent.document;
-    function enablePlotlyScroll() {
-        const scrollTarget = parentDoc.querySelector('[data-testid="stAppViewContainer"]') || window.parent;
-        const plots = parentDoc.querySelectorAll('.js-plotly-plot, .gl-container, canvas');
-        plots.forEach(el => {
-            if (el._wheelFixed) return;
-            el._wheelFixed = true;
-            el.addEventListener('wheel', function(e) {
-                if (scrollTarget && scrollTarget.scrollBy) {
-                    scrollTarget.scrollBy({ top: e.deltaY, behavior: 'auto' });
-                } else if (scrollTarget) {
-                    scrollTarget.scrollTop += e.deltaY;
-                }
-            }, { passive: true, capture: true });
-        });
-    }
-    setInterval(enablePlotlyScroll, 300);
-    </script>
-    """,
-    height=0,
-    width=0,
-)
+st.set_page_config(page_title="PINN Volatility Surface", layout="wide")
 
 PLOTLY_3D_CONFIG = {
     "scrollZoom": False,
@@ -228,18 +170,9 @@ st.caption(
     "grid via autograd. Grid diagnostics and surfaces are computed from loaded checkpoints; IV RMSE metrics are read from results/results.json."
 )
 
-st.markdown(
-    f"""
-    <div style="border-top:1px solid #30363D;border-bottom:1px solid #30363D;padding:10px 4px;margin-top:10px;margin-bottom:16px;
-                display:flex;justify-content:space-between;align-items:center;font-family:monospace;font-size:0.85rem;white-space:nowrap;gap:16px;">
-        <div><span style="color:#8B949E;">SPOT:</span> <span style="color:#F0F6FC;font-weight:600;">${spot_ref:.2f}</span></div>
-        <div><span style="color:#8B949E;">SPLIT:</span> <span style="color:#F0F6FC;font-weight:600;">{len(df_train):,} TR / {len(df_test):,} TE</span></div>
-        <div><span style="color:#8B949E;">RATES:</span> <span style="color:#F0F6FC;font-weight:600;">r={R_RATE*100:.2f}%, q={Q_DIV*100:.2f}%</span></div>
-        <div><span style="color:#8B949E;">PENALTIES:</span> <span style="color:#00E5FF;font-weight:600;">
-            λ_fly={LAMBDAS['fly']:g}, λ_cal={LAMBDAS['cal']:g}, λ_bull={LAMBDAS['bull']:g}, λ_bounds={LAMBDAS['bounds']:g}</span></div>
-    </div>
-    """,
-    unsafe_allow_html=True,
+st.caption(
+    f"Spot \\${spot_ref:.2f} | {len(df_train):,} train / {len(df_test):,} test quotes | r={R_RATE*100:.2f}%, q={Q_DIV*100:.2f}% | "
+    f"lambda fly={LAMBDAS['fly']:g}, cal={LAMBDAS['cal']:g}, bull={LAMBDAS['bull']:g}, bounds={LAMBDAS['bounds']:g}"
 )
 
 st.info(
@@ -276,7 +209,7 @@ with tab_ablation:
                 "PINN min residual": "{:.3e}",
             }
         ),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -290,7 +223,7 @@ with tab_ablation:
                 "PINN violations (%)": [ext_pinn[k][0] for k in ext_pinn],
             }
         )
-        st.dataframe(ext_df.style.format({"Baseline violations (%)": "{:.2f}", "PINN violations (%)": "{:.2f}"}), use_container_width=True, hide_index=True)
+        st.dataframe(ext_df.style.format({"Baseline violations (%)": "{:.2f}", "PINN violations (%)": "{:.2f}"}), width="stretch", hide_index=True)
 
     ckpt_metrics = results_data.get("shipped_checkpoint", {})
     test_iv = ckpt_metrics.get("test_iv_rmse_vol_pts", {})
@@ -321,7 +254,7 @@ with tab_ablation:
                     "Test points": results_data.get("n_test_common"),
                 }
             )
-        st.dataframe(pd.DataFrame(bench_rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(bench_rows), width="stretch", hide_index=True)
 
     if seed_audit is None:
         st.info(f"No multi-seed result yet. Run `python -m scripts.seed_audit` to create `{SEED_AUDIT_PATH}`.")
@@ -336,7 +269,7 @@ with tab_ablation:
                     "Std": [seed_audit["std"][k]["iv_rmse"] for k in ("Base", "PINN")],
                 }
             ).style.format({"Mean": "{:.2f}", "Std": "{:.2f}"}),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -353,7 +286,6 @@ with tab_ablation:
             key="slider_t",
         )
     with col_toggle:
-        st.markdown("<br>", unsafe_allow_html=True)
         extended_domain = st.toggle("Extend Moneyness Domain (Show Deep Wings)", value=False)
 
     m_slice = np.linspace(0.6, 1.5, 250) if extended_domain else np.linspace(m_lo, m_hi, 250)
@@ -451,7 +383,7 @@ with tab_ablation:
         margin=dict(l=25, r=25, b=70, t=45),
         legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="center", x=0.5, font=dict(size=11)),
     )
-    st.plotly_chart(fig_ab, use_container_width=True, config=PLOTLY_2D_CONFIG, key="plot_ablation")
+    st.plotly_chart(fig_ab, width="stretch", config=PLOTLY_2D_CONFIG, key="plot_ablation")
 
     pinn_sub_cnt = int((out["PINN"]["c"] < intrinsic - TOL).sum())
     base_sub_cnt = int((out["Baseline"]["c"] < intrinsic - TOL).sum())
@@ -469,7 +401,6 @@ with tab_dupire:
 
     plot_c2, ctrl_c2 = st.columns([9, 2])
     with ctrl_c2:
-        st.markdown("<br>", unsafe_allow_html=True)
         dup_model = st.radio("Model", ["PINN", "Baseline"], horizontal=True, key="dup_model")
         zoom_dup = st.slider("Camera Magnification", 1.0, 3.0, 2.2, step=0.1, key="zoom_dup")
         res_dup = st.slider("Mesh Resolution", 30, 100, 60, step=5, key="res_dup")
@@ -510,7 +441,7 @@ with tab_dupire:
         margin=dict(l=10, r=10, b=50, t=10),
     )
     with plot_c2:
-        st.plotly_chart(fig_dup, use_container_width=True, config=PLOTLY_3D_CONFIG, key="plot_dupire")
+        st.plotly_chart(fig_dup, width="stretch", config=PLOTLY_3D_CONFIG, key="plot_dupire")
 
     st.caption(f"Evaluated for T >= {DUPIRE_T_MIN:.2f} years. Invalid nodes (non-positive variance or near-zero density) are masked as NaN.")
 
@@ -519,7 +450,6 @@ with tab_3d:
 
     plot_c3, ctrl_c3 = st.columns([9, 2])
     with ctrl_c3:
-        st.markdown("<br>", unsafe_allow_html=True)
         price_model = st.radio("Model", ["PINN", "Baseline"], horizontal=True, key="price_model")
         zoom_price = st.slider("Camera Magnification", 1.0, 3.0, 2.2, step=0.1, key="zoom_price")
         res_price = st.slider("Mesh Resolution", 30, 100, 55, step=5, key="res_price")
@@ -581,7 +511,7 @@ with tab_3d:
         legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="center", x=0.5),
     )
     with plot_c3:
-        st.plotly_chart(fig_p, use_container_width=True, config=PLOTLY_3D_CONFIG, key="plot_oos")
+        st.plotly_chart(fig_p, width="stretch", config=PLOTLY_3D_CONFIG, key="plot_oos")
 
 with tab_notes:
     st.subheader("Methodology & Model Notes")
