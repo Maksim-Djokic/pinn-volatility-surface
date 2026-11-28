@@ -8,7 +8,7 @@ from scipy.stats import wilcoxon
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from src.loss_functions import get_derivatives
 from src.pinn_model import OptionPricingPINN
-from src.train import Q_DIV, R_RATE, SPLIT_FRAC, compute_iv_rmse, set_seed, train
+from src.train import Q_DIV, R_RATE, compute_iv_rmse, set_seed, split_quotes, train
 
 
 def audit_model(model: OptionPricingPINN, audit_grid: torch.Tensor) -> tuple[int, int, int, int, int]:
@@ -67,11 +67,10 @@ def main():
     print(f"\n=== BENCHMARKING ACROSS {len(seeds)} SEEDS ===")
     for seed in seeds:
         set_seed(seed)
-        df_train = df.sample(frac=SPLIT_FRAC, random_state=seed)
-        df_test = df.drop(df_train.index)
+        df_train, df_test = split_quotes(df, seed)
 
-        base_m = train(is_pinn=False, epochs=1500, seed=seed)
-        pinn_m = train(is_pinn=True, epochs=1500, seed=seed)
+        base_m = train(df_train, is_pinn=False, epochs=1500, seed=seed)
+        pinn_m = train(df_train, is_pinn=True, epochs=1500, seed=seed)
 
         for mod, name in [(base_m, "Base"), (pinn_m, "PINN")]:
             fl, cl, bl, pv, si = audit_model(mod, audit_grid)

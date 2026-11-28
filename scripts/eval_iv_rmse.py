@@ -7,7 +7,7 @@ import torch
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from src.pinn_model import OptionPricingPINN
-from src.train import Q_DIV, R_RATE, SPLIT_FRAC, SPLIT_SEED, invert_iv
+from src.train import Q_DIV, R_RATE, SPLIT_SEED, invert_iv, split_quotes
 
 
 def _load_ckpt(path: str) -> OptionPricingPINN:
@@ -31,8 +31,7 @@ def main():
     csv_path = "data/options_cache/spy_cleaned.csv"
     df = pd.read_csv(csv_path)
 
-    df_train = df.sample(frac=SPLIT_FRAC, random_state=SPLIT_SEED).copy()
-    df_test = df.drop(df_train.index).copy()
+    df_train, df_test = (d.copy() for d in split_quotes(df, SPLIT_SEED))
 
     pinn = _load_ckpt("models/pinn_spy_surface.pth")
     base = _load_ckpt("models/baseline_spy_surface.pth")

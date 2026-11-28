@@ -24,6 +24,12 @@ def set_seed(seed: int):
         torch.cuda.manual_seed_all(seed)
 
 
+def split_quotes(df: pd.DataFrame, seed: int = SPLIT_SEED) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Random 80/20 split of quotes. Train and test never overlap."""
+    df_train = df.sample(frac=SPLIT_FRAC, random_state=seed)
+    return df_train, df.drop(df_train.index)
+
+
 def bs_call_norm(iv: float, m: float, t_val: float, r: float = R_RATE, q: float = Q_DIV) -> float:
     if t_val <= 0.0 or iv <= 0.0:
         return max(0.0, float(np.exp(-q * t_val) - m * np.exp(-r * t_val)))
@@ -60,21 +66,20 @@ def compute_iv_rmse(model: OptionPricingPINN, sub_df: pd.DataFrame, r: float = R
 
 
 def train(
+    df_train: pd.DataFrame,
     is_pinn: bool = True,
     epochs: int = 4000,
     seed: int = SPLIT_SEED,
     n_colloc: int = 2000,
-    csv_path: str = "data/options_cache/spy_cleaned.csv",
     save_path: str | None = None,
 ) -> OptionPricingPINN:
+    """Train on the quotes in df_train only. `seed` sets the weight init and collocation draws."""
     set_seed(seed)
     device = torch.device("cpu")
 
-    df = pd.read_csv(csv_path)
-    df_train = df.sample(frac=SPLIT_FRAC, random_state=SPLIT_SEED)
-
-    t_min, t_max = float(df["T"].min()), float(df["T"].max())
-    m_min, m_max = float(df["moneyness"].min()), float(df["moneyness"].max())
+    # Collocation domain comes from the training quotes, not the full dataset.
+    t_min, t_max = float(df_train["T"].min()), float(df_train["T"].max())
+    m_min, m_max = float(df_train["moneyness"].min()), float(df_train["moneyness"].max())
 
     x_train = torch.tensor(df_train[["T", "moneyness"]].values, dtype=torch.float32, device=device)
     y_train = torch.tensor(df_train[["normalized_price"]].values, dtype=torch.float32, device=device)
@@ -112,8 +117,10 @@ def train(
 
 
 def main():
-    train(is_pinn=False, epochs=4000, seed=SPLIT_SEED, save_path="models/baseline_spy_surface.pth")
-    train(is_pinn=True, epochs=4000, seed=SPLIT_SEED, save_path="models/pinn_spy_surface.pth")
+    df = pd.read_csv("data/options_cache/spy_cleaned.csv")
+    df_train, _ = split_quotes(df, SPLIT_SEED)
+    train(df_train, is_pinn=False, epochs=4000, seed=SPLIT_SEED, save_path="models/baseline_spy_surface.pth")
+    train(df_train, is_pinn=True, epochs=4000, seed=SPLIT_SEED, save_path="models/pinn_spy_surface.pth")
 
 
 if __name__ == "__main__":
