@@ -99,3 +99,41 @@ def test_dupire_recovers_black_scholes_vol():
 def test_derivatives_helper_shapes():
     out = derivatives(OptionPricingPINN(), np.array([0.2, 0.5]), np.array([0.95, 1.05]))
     assert all(a.shape == (2,) for a in out)
+
+
+def test_quadratic_fits_an_exact_quadratic_smile_and_interpolates_flat_vol():
+    from src.quadratic import fit_quadratics, interpolated_iv, quadratic_iv
+
+    m = np.linspace(0.85, 1.15, 9)
+    rows = [{"T": T, "moneyness": mi, "market_iv": np.sqrt(0.04 + 0.5 * (mi - 1) ** 2)} for T in (0.25, 0.5) for mi in m]
+    df = pd.DataFrame(rows)
+    fits = fit_quadratics(df)
+    np.testing.assert_allclose(quadratic_iv(fits, df), df["market_iv"], atol=1e-10)
+    flat = fit_quadratics(df.assign(market_iv=0.2))
+    unseen = pd.DataFrame({"T": [0.4], "moneyness": [1.0]})
+    np.testing.assert_allclose(interpolated_iv(flat, unseen), [0.2], atol=1e-10)
+
+
+def test_data_loader_filters_and_converts_puts(monkeypatch, tmp_path):
+    import datetime
+    from types import SimpleNamespace
+
+    import src.data_loader as dl
+
+    expiry = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=90)).strftime("%Y-%m-%d")
+    calls = pd.DataFrame({"strike": [100.0, 110.0, 130.0], "bid": [3.0, 1.0, 0.1], "ask": [3.2, 1.1, 0.2],
+                          "openInterest": [50, 50, 50]})  # 130: outside m range
+    puts = pd.DataFrame({"strike": [90.0, 95.0], "bid": [1.0, 0.0], "ask": [1.1, 0.5],
+                         "openInterest": [50, 50]})      # 95: no bid
+    fake = SimpleNamespace(options=[expiry], option_chain=lambda _: SimpleNamespace(calls=calls, puts=puts))
+    monkeypatch.setattr(dl, "spot_price", lambda: 100.0)
+    monkeypatch.setattr(dl.yf, "Ticker", lambda _: fake)
+    monkeypatch.setattr(dl, "CSV_PATH", tmp_path / "spy.csv")
+    monkeypatch.setattr(dl, "MIN_QUOTES", 1)
+
+    df = dl.fetch_and_clean_options()
+    assert sorted(df["K"]) == [90.0, 100.0, 110.0]
+    put = df[df["type"] == "put_parity"].iloc[0]
+    T = put["T"]
+    assert abs(put["normalized_price"] - (0.0105 + np.exp(-Q_DIV * T) - 0.9 * np.exp(-R_RATE * T))) < 1e-12
+    assert (tmp_path / "spy.csv").exists()
