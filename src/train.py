@@ -69,12 +69,15 @@ def make_config(variant, seed, split_seed, epochs, lr, n_col, vega_floor):
 
 
 def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=4000, lr=3e-3, n_col=2000,
-                vega_floor=0.05, log_every=500, df=None):
+                vega_floor=0.05, log_every=500, df=None, df_train=None):
+    """Train one variant. By default the training quotes are the 80% split of `df`; pass
+    `df_train` to train on a different subset (the collocation box still covers all of `df`)."""
     cfg = parse_variant(variant)
     set_seed(seed)
     if df is None:
         df = pd.read_csv(CSV_PATH)
-    df_train, _ = split_quotes(df, split_seed)  # test prices never enter training
+    if df_train is None:
+        df_train, _ = split_quotes(df, split_seed)  # test prices never enter training
 
     X_tr = torch.tensor(df_train[["T", "moneyness"]].values, dtype=torch.float32, requires_grad=True)
     y_tr = torch.tensor(df_train["normalized_price"].values, dtype=torch.float32).unsqueeze(1)
