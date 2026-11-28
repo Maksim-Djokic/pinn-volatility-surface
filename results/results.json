@@ -1,0 +1,77 @@
+{
+  "shipped": {
+    "PINN": {
+      "train": 1.5424037148774647,
+      "test": 1.619291192744413,
+      "test_atm": 1.8078156155067762,
+      "test_wings": 1.441477665105961,
+      "by_maturity": {
+        "T<=0.25": 1.8601459209047877,
+        "0.25<T<=0.75": 1.347793690947285,
+        "T>0.75": 1.0751274247966849
+      },
+      "n_train": 1458,
+      "n_test": 374
+    },
+    "Baseline": {
+      "train": 1.934998132265496,
+      "test": 1.963401851119809,
+      "test_atm": 1.9032657033352263,
+      "test_wings": 2.0126646263512544,
+      "by_maturity": {
+        "T<=0.25": 1.9982666070298354,
+        "0.25<T<=0.75": 2.131138469027115,
+        "T>0.75": 1.2540821176930634
+      },
+      "n_train": 1458,
+      "n_test": 374
+    }
+  },
+  "quadratic": {
+    "train": 0.3841492380451768,
+    "test": 0.42858082741470604,
+    "test_atm": 0.5788705312533661,
+    "test_wings": 0.2369377073112236,
+    "by_maturity": {
+      "T<=0.25": 0.37709359887805854,
+      "0.25<T<=0.75": 0.3669345763227165,
+      "T>0.75": 0.6911123156901521
+    },
+    "n_train": 1458,
+    "n_test": 374,
+    "n_expiries": 19,
+    "butterfly_viol_pct": 0.0,
+    "calendar_viol_pct": 0.0
+  },
+  "meta": {
+    "excluded": {
+      "train": {
+        "PINN_undefined": 233,
+        "Baseline_undefined": 276,
+        "Quadratic_undefined": 0,
+        "market_undefined": 0
+      },
+      "test": {
+        "PINN_undefined": 51,
+        "Baseline_undefined": 60,
+        "Quadratic_undefined": 0,
+        "market_undefined": 0
+      }
+    },
+    "n_train_total": 1743,
+    "n_train_common": 1458,
+    "n_test_total": 436,
+    "n_test_common": 374
+  },
+  "bootstrap": {
+    "PINN_minus_Baseline": [
+      -0.5219191585028959,
+      -0.17964245583370766
+    ],
+    "PINN_minus_Quadratic": [
+      1.0021951285041182,
+      1.3795450765767059
+    ],
+    "note": "95% CI over resampled test quotes, vol pts. Does not capture training-seed variance."
+  }
+}

@@ -1,128 +1,167 @@
-"""Run from the repo root: python -m src.train"""
+"""Training for the unconstrained baseline MLP and the penalized (PINN) network.
+
+Variant names are composed from:  baseline | pinn   [_wide]  [_vega]
+    baseline   data loss only
+    pinn       data loss + static-arbitrage penalties on collocation points
+    _wide      collocation points cover m in [0.6, 1.5] instead of the quoted strike range
+    _vega      data loss weighted by 1/vega^2 (approximately an implied-vol-space loss)
+
+Defaults reproduce the original script: `python src/train.py` trains `baseline` and `pinn`
+with init seed 42 and train/test split seed 42, and writes models/*_spy_surface.pth.
+
+IMPORTANT: the train/test split is controlled by --split-seed and is independent of the
+initialization seed. Keep it fixed (42) so every model is evaluated on the same test quotes
+that app.py shows.
+"""
+import argparse
 import os
 import random
+import sys
+
 import numpy as np
 import pandas as pd
 import torch
-from scipy.optimize import brentq
-from scipy.stats import norm
 
-from src.loss_functions import compute_pinn_loss
-from src.pinn_model import OptionPricingPINN
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bs_utils import implied_vol, vega_norm  # noqa: E402
+from loss_functions import calculate_penalties, data_loss, get_derivatives  # noqa: E402
+from pinn_model import OptionPricingPINN  # noqa: E402
 
-R_RATE = 0.043
-Q_DIV = 0.012
-LAMBDAS = {"fly": 10.0, "cal": 2.0, "bull": 1.0, "bounds": 1.0}
+CSV_PATH = "data/options_cache/spy_cleaned.csv"
 SPLIT_FRAC = 0.80
 SPLIT_SEED = 42
+LAMBDAS = {"fly": 10.0, "cal": 2.0, "bull": 1.0, "bounds": 10.0}
+WIDE_M_RANGE = (0.6, 1.5)
 
 
-def set_seed(seed: int):
+def set_seed(seed):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
+    os.environ["PYTHONHASHSEED"] = str(seed)
 
 
-def split_quotes(df: pd.DataFrame, seed: int = SPLIT_SEED) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Random 80/20 split of quotes. Train and test never overlap."""
-    df_train = df.sample(frac=SPLIT_FRAC, random_state=seed)
-    return df_train, df.drop(df_train.index)
+def parse_variant(name):
+    parts = name.split("_")
+    base, flags = parts[0], set(parts[1:])
+    if base not in ("baseline", "pinn"):
+        raise ValueError(f"unknown variant '{name}'")
+    unknown = flags - {"wide", "vega"}
+    if unknown:
+        raise ValueError(f"unknown flags {unknown} in '{name}'")
+    if base == "baseline" and "wide" in flags:
+        raise ValueError("'wide' collocation only applies to penalized variants")
+    return {"penalties": base == "pinn", "wide": "wide" in flags, "vega": "vega" in flags}
 
 
-def bs_call_norm(iv: float, m: float, t_val: float, r: float = R_RATE, q: float = Q_DIV) -> float:
-    if t_val <= 0.0 or iv <= 0.0:
-        return max(0.0, float(np.exp(-q * t_val) - m * np.exp(-r * t_val)))
-    vol_sqrt_t = iv * np.sqrt(t_val)
-    d1 = (-np.log(m) + (r - q + 0.5 * iv * iv) * t_val) / vol_sqrt_t
-    d2 = d1 - vol_sqrt_t
-    return float(np.exp(-q * t_val) * norm.cdf(d1) - m * np.exp(-r * t_val) * norm.cdf(d2))
+def vega_weights(df_train, floor):
+    """Weights 1/max(vega, floor)^2, normalized to mean 1. Undefined market IVs use 20% for the vega."""
+    iv = np.array([implied_vol(c, m, T) for c, m, T in
+                   zip(df_train["normalized_price"], df_train["moneyness"], df_train["T"])])
+    iv = np.where(np.isfinite(iv), iv, 0.20)
+    v = vega_norm(iv, df_train["moneyness"].values, df_train["T"].values)
+    w = 1.0 / np.maximum(v, floor) ** 2
+    return w / w.mean()
 
 
-def invert_iv(c_norm: float, m: float, t_val: float, r: float = R_RATE, q: float = Q_DIV) -> float:
-    intrinsic = max(0.0, float(np.exp(-q * t_val) - m * np.exp(-r * t_val)))
-    if np.isnan(c_norm) or c_norm <= intrinsic + 1e-8 or t_val <= 0.0 or m <= 0.0:
-        return np.nan
-    try:
-        return float(brentq(lambda v: bs_call_norm(v, m, t_val, r, q) - c_norm, 1e-4, 3.0, maxiter=100))
-    except Exception:
-        return np.nan
+def make_config(variant, seed, split_seed, epochs, lr, n_col, vega_floor):
+    cfg = parse_variant(variant)
+    return {
+        "variant": variant, "seed": seed, "split_seed": split_seed, "epochs": epochs, "lr": lr,
+        "n_collocation": n_col, "lambdas": LAMBDAS if cfg["penalties"] else None,
+        "wide_collocation": cfg["wide"], "vega_weighted": cfg["vega"],
+        "vega_floor": vega_floor if cfg["vega"] else None,
+    }
 
 
-def compute_iv_rmse(model: OptionPricingPINN, sub_df: pd.DataFrame, r: float = R_RATE, q: float = Q_DIV) -> float:
-    """IV RMSE in vol points (1 vol point = 0.01 of implied vol)."""
-    if sub_df.empty:
-        return float("nan")
-    x_t = torch.tensor(sub_df[["T", "moneyness"]].values, dtype=torch.float32)
-    with torch.no_grad():
-        preds = model(x_t).numpy().ravel()
-
-    sq_errs = []
-    for pred_c, row in zip(preds, sub_df.itertuples()):
-        iv_pred = invert_iv(float(pred_c), float(row.moneyness), float(row.T), r, q)
-        iv_mkt = invert_iv(float(row.normalized_price), float(row.moneyness), float(row.T), r, q)
-        if not np.isnan(iv_pred) and not np.isnan(iv_mkt):
-            sq_errs.append((iv_pred - iv_mkt) ** 2)
-    return float(100.0 * np.sqrt(np.mean(sq_errs))) if sq_errs else float("nan")
-
-
-def train(
-    df_train: pd.DataFrame,
-    is_pinn: bool = True,
-    epochs: int = 4000,
-    seed: int = SPLIT_SEED,
-    n_colloc: int = 2000,
-    save_path: str | None = None,
-) -> OptionPricingPINN:
-    """Train on the quotes in df_train only. `seed` sets the weight init and collocation draws."""
+def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=4000, lr=3e-3, n_col=2000,
+                vega_floor=0.05, log_every=500, df=None):
+    cfg = parse_variant(variant)
     set_seed(seed)
-    device = torch.device("cpu")
+    if df is None:
+        df = pd.read_csv(CSV_PATH)
+    df_train = df.sample(frac=SPLIT_FRAC, random_state=split_seed)
 
-    # Collocation domain comes from the training quotes, not the full dataset.
-    t_min, t_max = float(df_train["T"].min()), float(df_train["T"].max())
-    m_min, m_max = float(df_train["moneyness"].min()), float(df_train["moneyness"].max())
+    X_tr = torch.tensor(df_train[["T", "moneyness"]].values, dtype=torch.float32, requires_grad=True)
+    y_tr = torch.tensor(df_train["normalized_price"].values, dtype=torch.float32).unsqueeze(1)
+    w_tr = None
+    if cfg["vega"]:
+        w_tr = torch.tensor(vega_weights(df_train, vega_floor), dtype=torch.float32).unsqueeze(1)
 
-    x_train = torch.tensor(df_train[["T", "moneyness"]].values, dtype=torch.float32, device=device)
-    y_train = torch.tensor(df_train[["normalized_price"]].values, dtype=torch.float32, device=device)
-
-    model = OptionPricingPINN(hidden_dim=64, num_layers=4).to(device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=3e-3)
+    model = OptionPricingPINN()
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
 
-    active_lambdas = LAMBDAS if is_pinn else {"fly": 0.0, "cal": 0.0, "bull": 0.0, "bounds": 0.0}
-    tag = "PINN" if is_pinn else "Base"
+    T_lo, T_hi = float(df["T"].min()), float(df["T"].max())
+    m_lo, m_hi = WIDE_M_RANGE if cfg["wide"] else (float(df["moneyness"].min()), float(df["moneyness"].max()))
+
+    iv_mkt = None
+    if log_every:
+        iv_mkt = np.array([implied_vol(c, m, T) for c, m, T in
+                           zip(df_train["normalized_price"], df_train["moneyness"], df_train["T"])])
 
     for epoch in range(1, epochs + 1):
-        model.train()
         optimizer.zero_grad()
+        pred = model(X_tr)
+        loss = data_loss(pred, y_tr) if w_tr is None else torch.mean(w_tr * (pred - y_tr) ** 2)
 
-        t_col = torch.empty((n_colloc, 1), dtype=torch.float32, device=device).uniform_(t_min, t_max)
-        m_col = torch.empty((n_colloc, 1), dtype=torch.float32, device=device).uniform_(m_min, m_max)
-        x_colloc = torch.cat([t_col, m_col], dim=1)
+        if cfg["penalties"]:
+            T_col = torch.empty(n_col, 1).uniform_(T_lo, T_hi)
+            m_col = torch.empty(n_col, 1).uniform_(m_lo, m_hi)
+            X_col = torch.cat([T_col, m_col], dim=1).requires_grad_(True)
+            c_col = model(X_col)
+            dc_dT, dc_dm, d2c_dm2 = get_derivatives(c_col, X_col)
+            l_fly, l_cal, l_bull, l_bounds = calculate_penalties(c_col, X_col, dc_dT, dc_dm, d2c_dm2)
+            loss = (loss + LAMBDAS["fly"] * l_fly + LAMBDAS["cal"] * l_cal
+                    + LAMBDAS["bull"] * l_bull + LAMBDAS["bounds"] * l_bounds)
 
-        loss, _ = compute_pinn_loss(model, x_train, y_train, x_colloc, r=R_RATE, q=Q_DIV, lambdas=active_lambdas)
         loss.backward()
         optimizer.step()
         scheduler.step()
 
-        if epoch % 500 == 0 or epoch == epochs:
+        if log_every and epoch % log_every == 0:
             model.eval()
-            tr_iv_rmse = compute_iv_rmse(model, df_train)
-            print(f"[{tag}] Epoch {epoch:4d}/{epochs} | Train IV RMSE: {tr_iv_rmse:.2f} vol pts")
+            with torch.no_grad():
+                preds = model(X_tr).numpy().ravel()
+            iv_pred = np.array([implied_vol(c, m, T) for c, m, T in
+                                zip(preds, df_train["moneyness"], df_train["T"])])
+            ok = np.isfinite(iv_pred) & np.isfinite(iv_mkt)
+            rmse = float(np.sqrt(np.mean((iv_pred[ok] - iv_mkt[ok]) ** 2)) * 100) if ok.any() else float("nan")
+            print(f"[{variant}] seed {seed} epoch {epoch}/{epochs} | train IV RMSE {rmse:.2f} vol pts "
+                  f"({ok.mean() * 100:.0f}% of quotes scored)")
+            model.train()
 
     model.eval()
-    if save_path:
-        os.makedirs(os.path.dirname(save_path), exist_ok=True)
-        torch.save({"model_state_dict": model.state_dict(), "seed": seed, "epochs": epochs}, save_path)
     return model
 
 
+def save_model(model, path, config):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    torch.save({"model_state_dict": model.state_dict(), "config": config}, path)
+
+
 def main():
-    df = pd.read_csv("data/options_cache/spy_cleaned.csv")
-    df_train, _ = split_quotes(df, SPLIT_SEED)
-    train(df_train, is_pinn=False, epochs=4000, seed=SPLIT_SEED, save_path="models/baseline_spy_surface.pth")
-    train(df_train, is_pinn=True, epochs=4000, seed=SPLIT_SEED, save_path="models/pinn_spy_surface.pth")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--variants", nargs="+", default=["baseline", "pinn"])
+    ap.add_argument("--seed", type=int, default=42, help="initialization / collocation seed")
+    ap.add_argument("--split-seed", type=int, default=SPLIT_SEED, help="train/test split seed (keep 42)")
+    ap.add_argument("--epochs", type=int, default=4000)
+    ap.add_argument("--lr", type=float, default=3e-3)
+    ap.add_argument("--n-collocation", type=int, default=2000)
+    ap.add_argument("--vega-floor", type=float, default=0.05)
+    ap.add_argument("--log-every", type=int, default=500)
+    ap.add_argument("--out-dir", default="models")
+    args = ap.parse_args()
+
+    df = pd.read_csv(CSV_PATH)
+    for variant in args.variants:
+        model = train_model(variant, args.seed, args.split_seed, args.epochs, args.lr,
+                            args.n_collocation, args.vega_floor, args.log_every, df)
+        stem = {"baseline": "baseline", "pinn": "pinn"}.get(variant, variant)
+        cfg = make_config(variant, args.seed, args.split_seed, args.epochs, args.lr,
+                          args.n_collocation, args.vega_floor)
+        save_model(model, os.path.join(args.out_dir, f"{stem}_spy_surface.pth"), cfg)
+        print(f"saved {stem}_spy_surface.pth")
 
 
 if __name__ == "__main__":
