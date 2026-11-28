@@ -13,7 +13,7 @@ from scipy.stats import norm
 
 sys.path.append(os.path.abspath(os.path.dirname(__file__)))
 from src.pinn_model import OptionPricingPINN  # noqa: E402
-from src.train import LAMBDAS, Q_DIV, R_RATE, SPLIT_FRAC, SPLIT_SEED, bs_call_norm  # noqa: E402
+from src.train import LAMBDAS, Q_DIV, R_RATE, SPLIT_SEED, bs_call_norm, split_quotes  # noqa: E402
 
 PINN_PATH = "models/pinn_spy_surface.pth"
 BASE_PATH = "models/baseline_spy_surface.pth"
@@ -105,7 +105,7 @@ PLOTLY_2D_CONFIG = {"scrollZoom": False, "displayModeBar": False}
 
 
 def _load_checkpoint(path: str) -> OptionPricingPINN:
-    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
     state = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
     model = OptionPricingPINN()
     model.load_state_dict(state)
@@ -128,8 +128,7 @@ def load_market_data():
         st.error(f"Cached market dataset missing: `{CSV_PATH}`. Run `python -m src.data_loader` from the repo root first.")
         st.stop()
     df = pd.read_csv(CSV_PATH)
-    df_train = df.sample(frac=SPLIT_FRAC, random_state=SPLIT_SEED)
-    df_test = df.drop(df_train.index)
+    df_train, df_test = split_quotes(df, SPLIT_SEED)
     return df, df_train, df_test
 
 
@@ -220,8 +219,8 @@ seed_audit = load_seed_audit()
 
 t_lo, t_hi = float(df_market["T"].min()), float(df_market["T"].max())
 m_lo, m_hi = float(df_market["moneyness"].min()), float(df_market["moneyness"].max())
-spot_ref = float(df_market["spot"].iloc[0]) if "spot" in df_market.columns else 762.63
-snap_time = str(df_market["snapshot_time"].iloc[0])[:10] if "snapshot_time" in df_market.columns else "2026-09"
+spot_ref = float(df_market["spot"].iloc[0])
+snap_time = str(df_market["snapshot_time"].iloc[0])[:10]
 
 st.title("SPY Option Surface Calibration with Arbitrage Penalties")
 st.caption(

@@ -10,7 +10,7 @@ from src.train import Q_DIV, R_RATE, SPLIT_SEED, invert_iv, split_quotes
 
 
 def _load_ckpt(path: str) -> OptionPricingPINN:
-    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
     state = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
     model = OptionPricingPINN()
     model.load_state_dict(state)
@@ -41,9 +41,7 @@ def main():
             split_df["pinn_c"] = pinn(x_t).numpy().ravel()
             split_df["base_c"] = base(x_t).numpy().ravel()
 
-        # Per-expiry quadratic on implied variance fit on training split per expiry
-        split_df["quad_c"] = np.nan
-
+    # Per-expiry quadratic in implied variance, fit on the training split only
     train_inv = [
         invert_iv(float(r.normalized_price), float(r.moneyness), float(r.T), R_RATE, Q_DIV)
         for r in df_train.itertuples()
@@ -95,7 +93,7 @@ def main():
     df_train["pinn_iv"] = train_pinn_ivs
     df_train["base_iv"] = train_base_ivs
 
-    spot_val = float(df["spot"].iloc[0]) if "spot" in df.columns else None
+    spot_val = float(df["spot"].iloc[0])
 
     results = {
         "spot": spot_val,
