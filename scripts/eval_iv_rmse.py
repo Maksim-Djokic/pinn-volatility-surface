@@ -10,7 +10,8 @@ Reported, on the random 20% test split:
   - paired bootstrap 95% CI for RMSE differences (resampling test quotes, not seeds)
   - butterfly and calendar violations of the two per-expiry smiles
 
-Writes results/results.json, which app.py reads.
+Writes results/results.json and results/test_quote_ivs.csv (implied vol of every test quote
+for the market and each model), both read by app.py.
 
 Usage (from the repo root):
     python -m scripts.eval_iv_rmse
@@ -85,6 +86,10 @@ def main():
             if split == "test":
                 row.update(breakdown(d, ivs[key] - iv_mkt, mask))
         if split == "test":
+            pd.DataFrame({"T": d["T"].values, "moneyness": d["moneyness"].values, "market": iv_mkt,
+                          **{label: ivs[key] for label, key in (("SVI", "SVI"), ("Quadratic", "Quadratic"),
+                                                                *SHOWN.items())}}
+                         ).to_csv(RESULTS_DIR / "test_quote_ivs.csv", index=False, float_format="%.8g")
             e = {k: (ivs[k] - iv_mkt)[mask] for k in ("pinn_seed42", "baseline_seed42", "pinn_hard_seed42", "Quadratic", "SVI")}
             results["bootstrap"] = {
                 "PINN_minus_Baseline": paired_bootstrap(e["pinn_seed42"], e["baseline_seed42"]),

@@ -9,3 +9,4 @@ CLAUDE.local.md
 .claude/
 .pytest_cache/
 .impeccable/
+.review/
