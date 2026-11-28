@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import numpy as np
@@ -9,6 +10,9 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from src.loss_functions import get_derivatives
 from src.pinn_model import OptionPricingPINN
 from src.train import Q_DIV, R_RATE, compute_iv_rmse, set_seed, split_quotes, train
+
+
+EPOCHS = 1500
 
 
 def audit_model(model: OptionPricingPINN, audit_grid: torch.Tensor) -> tuple[int, int, int, int, int]:
@@ -69,8 +73,8 @@ def main():
         set_seed(seed)
         df_train, df_test = split_quotes(df, seed)
 
-        base_m = train(df_train, is_pinn=False, epochs=1500, seed=seed)
-        pinn_m = train(df_train, is_pinn=True, epochs=1500, seed=seed)
+        base_m = train(df_train, is_pinn=False, epochs=EPOCHS, seed=seed)
+        pinn_m = train(df_train, is_pinn=True, epochs=EPOCHS, seed=seed)
 
         for mod, name in [(base_m, "Base"), (pinn_m, "PINN")]:
             fl, cl, bl, pv, si = audit_model(mod, audit_grid)
@@ -89,6 +93,23 @@ def main():
         for k in ["fly", "cal", "bull", "bounds", "sig", "iv_rmse"]:
             arr = np.array(metrics[name][k], dtype=float)
             print(f"{k:8s}: {np.nanmean(arr):.4f} ± {np.nanstd(arr):.4f}")
+
+    # Single source for the 5-seed numbers quoted in the README and the app.
+    summary = {
+        "seeds": seeds,
+        "epochs": EPOCHS,
+        "units": "iv_rmse in vol points on the held-out 20% split of each seed; fly/cal/bull/bounds/sig are violation counts on a 100x100 grid",
+        "per_seed": {
+            name: {k: [None if np.isnan(v) else float(v) for v in vals] for k, vals in metrics[name].items()}
+            for name in metrics
+        },
+        "mean": {name: {k: float(np.nanmean(metrics[name][k])) for k in metrics[name]} for name in metrics},
+        "std": {name: {k: float(np.nanstd(metrics[name][k])) for k in metrics[name]} for name in metrics},
+    }
+    os.makedirs("results", exist_ok=True)
+    with open("results/seed_audit.json", "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=2)
+    print("\nWrote results/seed_audit.json")
 
     print("\n=== PAIRED WILCOXON TEST RESULTS ===")
     for k in ["fly", "cal", "bull", "bounds", "sig", "iv_rmse"]:

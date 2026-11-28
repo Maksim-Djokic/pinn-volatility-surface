@@ -19,6 +19,7 @@ PINN_PATH = "models/pinn_spy_surface.pth"
 BASE_PATH = "models/baseline_spy_surface.pth"
 CSV_PATH = "data/options_cache/spy_cleaned.csv"
 RESULTS_PATH = "results/results.json"
+SEED_AUDIT_PATH = "results/seed_audit.json"
 
 AUDIT_GRID = 100
 TOL = 1e-6
@@ -134,16 +135,19 @@ def load_market_data():
 
 @st.cache_data
 def load_results():
-    if os.path.exists(RESULTS_PATH):
-        with open(RESULTS_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {
-        "shipped_checkpoint": {
-            "train_iv_rmse_vol_pts": {"PINN": 1.54, "Baseline": 1.93},
-            "test_iv_rmse_vol_pts": {"PINN": 1.62, "Baseline": 1.96, "Quadratic": 0.43},
-        },
-        "five_seed_mean_test_iv_rmse": {"PINN": 4.59, "Baseline": 5.33},
-    }
+    if not os.path.exists(RESULTS_PATH):
+        st.error(f"`{RESULTS_PATH}` missing. Run `python -m scripts.eval_iv_rmse` first.")
+        st.stop()
+    with open(RESULTS_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+@st.cache_data
+def load_seed_audit():
+    if not os.path.exists(SEED_AUDIT_PATH):
+        return None
+    with open(SEED_AUDIT_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def fast_iv(c_norm: float, m: float, t_val: float) -> float:
@@ -212,6 +216,7 @@ def dupire_surface(model_key: str, t_lo: float, t_hi: float, m_lo: float, m_hi: 
 models = load_models()
 df_market, df_train, df_test = load_market_data()
 results_data = load_results()
+seed_audit = load_seed_audit()
 
 t_lo, t_hi = float(df_market["T"].min()), float(df_market["T"].max())
 m_lo, m_hi = float(df_market["moneyness"].min()), float(df_market["moneyness"].max())
@@ -292,10 +297,10 @@ with tab_ablation:
     test_iv = ckpt_metrics.get("test_iv_rmse_vol_pts", {})
     train_iv = ckpt_metrics.get("train_iv_rmse_vol_pts", {})
 
-    b_test = float(test_iv.get("Baseline", 1.96))
-    p_test = float(test_iv.get("PINN", 1.62))
-    b_train = float(train_iv.get("Baseline", 1.93))
-    p_train = float(train_iv.get("PINN", 1.54))
+    b_test = float(test_iv["Baseline"])
+    p_test = float(test_iv["PINN"])
+    b_train = float(train_iv["Baseline"])
+    p_train = float(train_iv["PINN"])
     delta_pts = p_test - b_test
 
     f1, f2, f3, f4 = st.columns(4)
@@ -318,6 +323,23 @@ with tab_ablation:
                 }
             )
         st.dataframe(pd.DataFrame(bench_rows), use_container_width=True, hide_index=True)
+
+    if seed_audit is None:
+        st.info(f"No multi-seed result yet. Run `python -m scripts.seed_audit` to create `{SEED_AUDIT_PATH}`.")
+    else:
+        n_seeds = len(seed_audit["seeds"])
+        st.markdown(f"##### Mean held-out IV RMSE over {n_seeds} seeds (vol pts, {seed_audit['epochs']} epochs, new split per seed)")
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Model": ["Baseline", "PINN"],
+                    "Mean": [seed_audit["mean"][k]["iv_rmse"] for k in ("Base", "PINN")],
+                    "Std": [seed_audit["std"][k]["iv_rmse"] for k in ("Base", "PINN")],
+                }
+            ).style.format({"Mean": "{:.2f}", "Std": "{:.2f}"}),
+            use_container_width=True,
+            hide_index=True,
+        )
 
     st.markdown("---")
 

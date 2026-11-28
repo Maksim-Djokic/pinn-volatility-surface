@@ -124,10 +124,6 @@ def main():
                 "Quadratic": round(_subset_iv_rmse(wings_test, "quad_iv") * 100.0, 2),
             },
         },
-        "five_seed_mean_test_iv_rmse": {
-            "PINN": 4.59,
-            "Baseline": 5.33,
-        },
     }
 
     os.makedirs("results", exist_ok=True)
