@@ -1,6 +1,6 @@
 # Exact versions used for development (Python 3.12, macOS arm64, CPU torch).
 # requirements.lock has the full transitive set from the same environment.
-numpy==1.26.4
+numpy==2.5.5
 pandas==2.3.3
 torch==2.15.0
 scipy==1.17.1
