@@ -13,6 +13,7 @@ A fit is a dict {T: (iv_fn, m_lo, m_hi)}: iv_fn maps moneyness m = K/S0 to impli
 [m_lo, m_hi] is the quoted strike range it was fit on.
 """
 import numpy as np
+import pandas as pd
 from scipy.optimize import least_squares
 
 from src.bs_utils import bs_call_norm
@@ -21,14 +22,14 @@ from src.config import Q_DIV as Q, R_RATE as R, TOL
 MIN_VARIANCE = 1e-4  # floor on fitted implied variance (1% vol), so sqrt is always defined
 
 
-def _groups(df_train):
+def _groups(df_train: pd.DataFrame):
     d = df_train.dropna(subset=["market_iv"])
     for T, g in d.groupby(d["T"].round(6)):
         if len(g) > 5 and g["moneyness"].nunique() >= 5:
             yield float(T), g["moneyness"].values, g["market_iv"].values
 
 
-def fit_quadratics(df_train) -> dict:
+def fit_quadratics(df_train: pd.DataFrame) -> dict:
     fits = {}
     for T, m, iv in _groups(df_train):
         coef = np.polyfit(m, iv ** 2, 2)
@@ -36,12 +37,12 @@ def fit_quadratics(df_train) -> dict:
     return fits
 
 
-def svi_total_variance(params, k):
+def svi_total_variance(params, k: np.ndarray) -> np.ndarray:
     a, b, rho, mu, s = params
     return a + b * (rho * (k - mu) + np.sqrt((k - mu) ** 2 + s ** 2))
 
 
-def fit_svi(df_train) -> dict:
+def fit_svi(df_train: pd.DataFrame) -> dict:
     """Raw SVI per expiry, least squares on implied vol, best of a few starting points."""
     fits = {}
     lower = [-1.0, 1e-6, -0.999, -1.0, 1e-4]
@@ -63,7 +64,7 @@ def fit_svi(df_train) -> dict:
     return fits
 
 
-def smile_iv(fits: dict, df) -> np.ndarray:
+def smile_iv(fits: dict, df: pd.DataFrame) -> np.ndarray:
     """Implied vol of each quote from its own expiry's fit; NaN if the expiry was not fit."""
     pred = np.full(len(df), np.nan)
     T_round, m = df["T"].round(6).values, df["moneyness"].values
@@ -74,7 +75,7 @@ def smile_iv(fits: dict, df) -> np.ndarray:
     return pred
 
 
-def interpolated_iv(fits: dict, df) -> np.ndarray:
+def interpolated_iv(fits: dict, df: pd.DataFrame) -> np.ndarray:
     """Implied vol at expiries without a fit, from the two neighbouring fits (total variance,
     linear in T, fixed forward moneyness). NaN outside the fitted maturity range."""
     Ts = np.array(sorted(fits))

@@ -30,14 +30,14 @@ from src.pinn_model import OptionPricingPINN
 from src.surface import split_quotes
 
 
-def set_seed(seed):
+def set_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     os.environ["PYTHONHASHSEED"] = str(seed)
 
 
-def parse_variant(name):
+def parse_variant(name: str) -> dict[str, bool]:
     parts = name.split("_")
     base, flags = parts[0], set(parts[1:])
     if base not in ("baseline", "pinn"):
@@ -50,7 +50,7 @@ def parse_variant(name):
     return {"penalties": base == "pinn", "wide": "wide" in flags, "vega": "vega" in flags, "hard": "hard" in flags}
 
 
-def vega_weights(df_train, floor):
+def vega_weights(df_train: pd.DataFrame, floor: float) -> np.ndarray:
     """Weights 1/max(vega, floor)^2, normalized to mean 1. Undefined market IVs use 20% for the vega."""
     iv = np.array([implied_vol(c, m, T) for c, m, T in
                    zip(df_train["normalized_price"], df_train["moneyness"], df_train["T"])])
@@ -60,7 +60,8 @@ def vega_weights(df_train, floor):
     return w / w.mean()
 
 
-def make_config(variant, seed, split_seed, epochs, lr, n_col, vega_floor):
+def make_config(variant: str, seed: int, split_seed: int, epochs: int, lr: float, n_col: int,
+                vega_floor: float) -> dict:
     cfg = parse_variant(variant)
     return {
         "variant": variant, "seed": seed, "split_seed": split_seed, "epochs": epochs, "lr": lr,
@@ -70,8 +71,9 @@ def make_config(variant, seed, split_seed, epochs, lr, n_col, vega_floor):
     }
 
 
-def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=EPOCHS, lr=LR, n_col=N_COLLOCATION,
-                vega_floor=0.05, log_every=500, df=None, df_train=None):
+def train_model(variant: str, seed: int = 42, split_seed: int = SPLIT_SEED, epochs: int = EPOCHS, lr: float = LR,
+                n_col: int = N_COLLOCATION, vega_floor: float = 0.05, log_every: int = 500,
+                df: pd.DataFrame | None = None, df_train: pd.DataFrame | None = None) -> OptionPricingPINN:
     """Train one variant. By default the training quotes are the 80% split of `df`; pass
     `df_train` to train on a different subset (the collocation box still covers all of `df`)."""
     cfg = parse_variant(variant)
@@ -136,12 +138,12 @@ def train_model(variant, seed=42, split_seed=SPLIT_SEED, epochs=EPOCHS, lr=LR, n
     return model
 
 
-def save_model(model, path, config):
+def save_model(model: OptionPricingPINN, path, config: dict) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     torch.save({"model_state_dict": model.state_dict(), "config": config}, path)
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--variants", nargs="+", default=["baseline", "pinn"])
     ap.add_argument("--seed", type=int, default=42, help="initialization / collocation seed")

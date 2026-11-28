@@ -13,7 +13,7 @@ from src.loss_functions import get_derivatives
 from src.pinn_model import OptionPricingPINN
 
 
-def split_quotes(df: pd.DataFrame, seed: int = SPLIT_SEED):
+def split_quotes(df: pd.DataFrame, seed: int = SPLIT_SEED) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Random 80/20 split of quotes into (train, test). The two never overlap."""
     df_train = df.sample(frac=SPLIT_FRAC, random_state=seed)
     return df_train, df.drop(df_train.index)
@@ -27,7 +27,8 @@ def load_model(path) -> OptionPricingPINN:
     return model
 
 
-def derivatives(model, T: np.ndarray, m: np.ndarray, dtype=torch.float32):
+def derivatives(model: torch.nn.Module, T: np.ndarray, m: np.ndarray,
+                dtype: torch.dtype = torch.float32) -> tuple[np.ndarray, ...]:
     """c, dc/dT, dc/dm, d2c/dm2 at the points (T, m), as flat numpy arrays."""
     x = torch.tensor(np.column_stack([np.ravel(T), np.ravel(m)]), dtype=dtype, requires_grad=True)
     with torch.enable_grad():
@@ -36,7 +37,8 @@ def derivatives(model, T: np.ndarray, m: np.ndarray, dtype=torch.float32):
     return tuple(t.detach().numpy().ravel() for t in (c, c_T, c_m, c_mm))
 
 
-def residuals(T, m, c, c_T, c_m, c_mm, r=R_RATE, q=Q_DIV) -> dict:
+def residuals(T: np.ndarray, m: np.ndarray, c: np.ndarray, c_T: np.ndarray, c_m: np.ndarray, c_mm: np.ndarray,
+              r: float = R_RATE, q: float = Q_DIV) -> dict[str, np.ndarray]:
     """Static no-arbitrage conditions written as residual >= 0. Negative residual = violation."""
     lower = np.maximum(0.0, np.exp(-q * T) - m * np.exp(-r * T))
     return {
@@ -49,12 +51,13 @@ def residuals(T, m, c, c_T, c_m, c_mm, r=R_RATE, q=Q_DIV) -> dict:
     }
 
 
-def grid(T_lo, T_hi, m_lo, m_hi, n=GRID_N):
+def grid(T_lo: float, T_hi: float, m_lo: float, m_hi: float, n: int = GRID_N) -> tuple[np.ndarray, np.ndarray]:
     T_mesh, m_mesh = np.meshgrid(np.linspace(T_lo, T_hi, n), np.linspace(m_lo, m_hi, n))
     return T_mesh, m_mesh
 
 
-def violation_rates(model, T_lo, T_hi, m_lo, m_hi, n=GRID_N) -> dict:
+def violation_rates(model: torch.nn.Module, T_lo: float, T_hi: float, m_lo: float, m_hi: float,
+                    n: int = GRID_N) -> dict[str, float]:
     """Percent of an n x n grid where each condition is violated (residual below -TOL)."""
     T_mesh, m_mesh = grid(T_lo, T_hi, m_lo, m_hi, n)
     T, m = T_mesh.ravel(), m_mesh.ravel()
@@ -62,7 +65,8 @@ def violation_rates(model, T_lo, T_hi, m_lo, m_hi, n=GRID_N) -> dict:
     return {k: float((v < -TOL).mean() * 100.0) for k, v in res.items()}
 
 
-def local_vol(m, c, c_T, c_m, c_mm, r=R_RATE, q=Q_DIV, min_denominator=1e-6):
+def local_vol(m: np.ndarray, c: np.ndarray, c_T: np.ndarray, c_m: np.ndarray, c_mm: np.ndarray,
+              r: float = R_RATE, q: float = Q_DIV, min_denominator: float = 1e-6) -> np.ndarray:
     """Dupire local vol in normalized variables:
 
         sigma_loc^2 = 2 (dc/dT + q c + (r - q) m dc/dm) / (m^2 d2c/dm2)
@@ -77,7 +81,7 @@ def local_vol(m, c, c_T, c_m, c_mm, r=R_RATE, q=Q_DIV, min_denominator=1e-6):
         return np.sqrt(np.where(valid, numerator / denominator, np.nan))
 
 
-def model_iv(model, df: pd.DataFrame) -> np.ndarray:
+def model_iv(model: torch.nn.Module, df: pd.DataFrame) -> np.ndarray:
     """Black-Scholes implied vol of the model price at each quote; NaN where undefined."""
     x = torch.tensor(df[["T", "moneyness"]].values, dtype=torch.float32)
     with torch.no_grad():
