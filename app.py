@@ -235,8 +235,8 @@ with tab_slice:
     with c1:
         T_sel = st.slider("Maturity T (years)", T_LO, T_HI, float(np.clip(0.45, T_LO, T_HI)), step=0.01)
     with c2:
-        wide = st.toggle(f"Extend strikes to m {WIDE_M_RANGE[0]}–{WIDE_M_RANGE[1]}",
-                         help="Beyond the quoted strikes the surface is pure extrapolation.")
+        wide = st.toggle(f"Wide strikes, m {WIDE_M_RANGE[0]}–{WIDE_M_RANGE[1]}",
+                         help="Extend the strike range beyond the quotes. Out there the surface is pure extrapolation.")
 
     m_s = np.linspace(*(WIDE_M_RANGE if wide else (M_LO, M_HI)), 250)
     T_s = np.full_like(m_s, T_sel)
