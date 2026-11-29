@@ -3,7 +3,7 @@
 [![tests](https://github.com/Maksim-Djokic/pinn-volatility-surface/actions/workflows/tests.yml/badge.svg)](https://github.com/Maksim-Djokic/pinn-volatility-surface/actions/workflows/tests.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
 
-Maksim Djokic · [GitHub](https://github.com/Maksim-Djokic) · [LinkedIn](https://www.linkedin.com/in/maksim-djokic-815388402/)
+Live demo: **[pinn-vol-surface.streamlit.app](https://pinn-vol-surface.streamlit.app/)** · Maksim Djokic · [GitHub](https://github.com/Maksim-Djokic) · [LinkedIn](https://www.linkedin.com/in/maksim-djokic-815388402/)
 
 A neural network that prices one day of SPY options as a single surface, trained so that it does not produce negative probabilities, with Dupire local volatility read off its derivatives.
 
@@ -41,7 +41,7 @@ Means ± std over 5 training seeds on one fixed 80/20 split of quotes; the seeds
 
 | Condition | No penalties | Soft penalties | Hard floor |
 |---|---|---|---|
-| Butterfly, ∂²c/∂m² ≥ 0 | 29.97 ± 17.50 | 0.25 ± 0.09 | 0.03 ± < 0.01 |
+| Butterfly, ∂²c/∂m² ≥ 0 | 29.97 ± 17.50 | 0.25 ± 0.09 | 0.03 (± <0.01) |
 | Calendar | 1.19 ± 2.35 | 1.10 ± 2.46 | 0 |
 | Bull spread, ∂c/∂m ≤ 0 | 2.80 ± 1.85 | 3.09 ± 1.86 | 0 |
 | Bull spread, ∂c/∂m ≥ −e^(−rT) | 0.20 ± 0.37 | 0.31 ± 0.63 | 0 |

@@ -46,10 +46,10 @@ VARIANTS = {  # seed-study variant -> (table label, short column label)
 PLOT_2D = {"displayModeBar": False, "scrollZoom": False}
 
 st.set_page_config(page_title="Arbitrage-aware SPY volatility surface", layout="wide")
-# Two style rules: table numerals line up, and Streamlit's 6rem default top padding shrinks so the
-# tabs sit near the top of the window.
+# Two style rules: table numerals line up, and Streamlit's 6rem default top padding shrinks to 4.5rem, still
+# enough to clear Streamlit Community Cloud's fixed toolbar (about 60 px).
 st.html("<style>table td, table th { font-variant-numeric: tabular-nums; }"
-        "[data-testid='stMainBlockContainer'] { padding-top: 2.25rem; } h1 { padding-top: 0 !important; }</style>")
+        "[data-testid='stMainBlockContainer'] { padding-top: 4.5rem; } h1 { padding-top: 0 !important; }</style>")
 
 
 # ----------------------------------------------------------------------------- loading
@@ -240,7 +240,7 @@ def prose(text, caption=False):
 
 def ms(d, fmt="{:.2f}"):
     """'mean ± std' for a {'mean', 'std'} dict, or the formatted number. One rule for small values:
-    identical on every seed prints the value alone (0 for zero), and a std below the last shown decimal prints as < 0.01."""
+    identical on every seed prints the value alone (0 for zero), and a std below the last shown decimal prints as (± <0.01)."""
     if d is None:
         return "–"
     if not isinstance(d, dict):
@@ -248,7 +248,8 @@ def ms(d, fmt="{:.2f}"):
     if d["std"] == 0:  # identical on every seed
         return "0" if d["mean"] == 0 else fmt.format(d["mean"])
     std = fmt.format(d["std"])
-    return f"{fmt.format(d['mean'])} ± {std if float(std.strip('$%')) > 0 else '< 0.01'}"
+    mean = fmt.format(d["mean"])
+    return f"{mean} ± {std}" if float(std.strip("$%")) > 0 else f"{mean} (± <0.01)"
 
 
 def sci(x):
