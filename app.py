@@ -45,7 +45,7 @@ VARIANTS = {  # seed-study variant -> (table label, short column label)
 }
 PLOT_2D = {"displayModeBar": False, "scrollZoom": False}
 
-st.set_page_config(page_title="Arbitrage-free SPY volatility surface", layout="wide")
+st.set_page_config(page_title="Arbitrage-aware SPY volatility surface", layout="wide")
 # Two style rules: table numerals line up, and Streamlit's 6rem default top padding shrinks so the
 # tabs sit near the top of the window.
 st.html("<style>table td, table th { font-variant-numeric: tabular-nums; }"
@@ -278,7 +278,7 @@ SANITY = load_results("sanity_test.json")
 # ----------------------------------------------------------------------------- header
 head, side = st.columns([7, 2], vertical_alignment="center")
 with head:
-    st.title("Arbitrage-free SPY volatility surface with a physics-informed network", anchor=False)
+    st.title("Arbitrage-aware SPY volatility surface with a physics-informed network", anchor=False)
     st.markdown("A neural network fitted to one day of SPY option quotes, trained to respect no-arbitrage rules so "
                 "that local volatility can be read from it.")
 with side:

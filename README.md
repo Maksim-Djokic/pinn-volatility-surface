@@ -1,4 +1,4 @@
-# Arbitrage-aware volatility surface for SPY options (PINN-style)
+# Arbitrage-aware SPY volatility surface with a physics-informed network
 
 [![tests](https://github.com/Maksim-Djokic/pinn-volatility-surface/actions/workflows/tests.yml/badge.svg)](https://github.com/Maksim-Djokic/pinn-volatility-surface/actions/workflows/tests.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
@@ -7,9 +7,8 @@ A neural network fitted to one day of SPY option quotes (2,179 quotes, 19 expiri
 
 **In short** (5 training seeds; every model scored on the same quotes)
 
-- **Arbitrage.** The penalties cut negative risk-neutral density from 29.97% to 0.25% of the quoted (T, m) grid, and Dupire local vol becomes defined on 100% of the grid instead of 72% (seed-42 checkpoints).
-- **Fit.** Soft penalties do not buy accuracy: 2.45 vs 2.23 vol points for the unpenalized network, against 0.41 for a per-expiry SVI fit.
-- **Hard constraint.** Building the price floor into the network output closes most of that gap. It scores 0.46 vol points (quadratic 0.45, SVI 0.41) on the common quotes, with the lowest price error of any model ($0.70 vs $0.82 for SVI), and on six expiries it never saw it scores 0.44, level with interpolating the quadratic. On every test quote SVI's error is still less than half of it (0.39 vs 0.91), and its local vol shows an artifact along the forward.
+- **Hard floor.** Building the price floor into the network output brings it within 0.05 vol points of per-expiry SVI on the common quotes (0.46 vs 0.41; quadratic 0.45). It prices every quote with the lowest dollar error of any model ($0.70 vs $0.82 for SVI), and on six expiries it never saw it scores 0.44 against 0.41 for SVI. The trade-off: over every test quote, including the short-dated ones the other networks cannot price, SVI's error is less than half of it (0.39 vs 0.91), and the hard floor's local vol shows an artifact along the forward.
+- **Soft penalties.** They cut negative risk-neutral density from 29.97% to 0.25% of the quoted (T, m) grid, and Dupire local vol becomes defined on 100% of the grid instead of 72% (seed-42 checkpoints). They do not buy accuracy: 2.45 vs 2.23 vol points for the unpenalized network, against 0.41 for SVI.
 
 ![Dupire local volatility of the three shipped networks](docs/local_vol.png)
 
@@ -34,14 +33,14 @@ Means ± std over 5 training seeds on one fixed 80/20 split of quotes; the seeds
 
 | Condition | No penalties | Soft penalties | Hard floor |
 |---|---|---|---|
-| Butterfly, ∂²c/∂m² ≥ 0 | 29.97 ± 17.50 | 0.25 ± 0.09 | 0.03 ± 0.00 |
-| Calendar | 1.19 ± 2.35 | 1.10 ± 2.46 | 0.00 ± 0.00 |
-| Bull spread, ∂c/∂m ≤ 0 | 2.80 ± 1.85 | 3.09 ± 1.86 | 0.00 ± 0.00 |
-| Bull spread, ∂c/∂m ≥ −e^(−rT) | 0.20 ± 0.37 | 0.31 ± 0.63 | 0.00 ± 0.00 |
-| Lower bound, c ≥ max(0, e^(−qT) − m e^(−rT)) | 10.06 ± 2.83 | 8.43 ± 0.95 | 0.00 (by construction) |
-| Upper bound, c ≤ e^(−qT) | 0.00 ± 0.00 | 0.00 ± 0.00 | 0.00 ± 0.00 |
+| Butterfly, ∂²c/∂m² ≥ 0 | 29.97 ± 17.50 | 0.25 ± 0.09 | 0.03 ± < 0.01 |
+| Calendar | 1.19 ± 2.35 | 1.10 ± 2.46 | 0 |
+| Bull spread, ∂c/∂m ≤ 0 | 2.80 ± 1.85 | 3.09 ± 1.86 | 0 |
+| Bull spread, ∂c/∂m ≥ −e^(−rT) | 0.20 ± 0.37 | 0.31 ± 0.63 | 0 |
+| Lower bound, c ≥ max(0, e^(−qT) − m e^(−rT)) | 10.06 ± 2.83 | 8.43 ± 0.95 | 0 (by construction) |
+| Upper bound, c ≤ e^(−qT) | 0 | 0 | 0 |
 | Butterfly, strikes extended to m 0.6 to 1.5 | 34.63 ± 13.35 | 2.32 ± 1.90 | 0.63 ± 1.35 |
-| Lower bound, m 0.6 to 1.5 | 29.70 ± 5.62 | 12.62 ± 8.42 | 0.00 (by construction) |
+| Lower bound, m 0.6 to 1.5 | 29.70 ± 5.62 | 12.62 ± 8.42 | 0 (by construction) |
 
 The per-expiry quadratic and SVI fits have 0% butterfly and calendar violations inside each expiry's quoted strikes, but each is 19 separate curves, not a surface.
 
