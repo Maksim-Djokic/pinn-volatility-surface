@@ -5,8 +5,5 @@ __pycache__/
 venv/
 env/
 .DS_Store
-CLAUDE.local.md
-.claude/
 .pytest_cache/
-.impeccable/
 .review/
