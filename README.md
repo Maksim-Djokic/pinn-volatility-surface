@@ -3,6 +3,14 @@
 [![tests](https://github.com/Maksim-Djokic/pinn-volatility-surface/actions/workflows/tests.yml/badge.svg)](https://github.com/Maksim-Djokic/pinn-volatility-surface/actions/workflows/tests.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)
 
+Maksim Djokic · [GitHub](https://github.com/Maksim-Djokic) · [LinkedIn](https://www.linkedin.com/in/maksim-djokic-815388402/)
+
+A neural network that prices one day of SPY options as a single surface, trained so that it does not produce negative probabilities, with Dupire local volatility read off its derivatives.
+
+**Butterfly violations 30% → 0.25%** (without vs with penalties) · **IV error 0.46 vs 0.41 vol points** (hard floor vs per-expiry SVI, same 335 test quotes) · **100% vs 84–85% of test quotes priced** · **Dupire code check 5.2 × 10⁻¹⁵** (5 training seeds; all from `results/*.json`).
+
+![The app's Results tab](docs/app.png)
+
 A neural network fitted to one day of SPY option quotes (2,179 quotes, 19 expiries) as a single call-price surface c(T, m). It is trained PINN-style: the static no-arbitrage conditions are enforced as autograd penalties at collocation points, as in Raissi et al.'s physics-informed neural networks, except that here the constraints are inequalities rather than a PDE residual. Dupire local volatility is read off the network's derivatives.
 
 **In short** (5 training seeds; every model scored on the same quotes)
