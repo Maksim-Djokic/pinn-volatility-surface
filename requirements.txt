@@ -1,11 +1,11 @@
 # Exact versions used for development (Python 3.12). requirements.lock has the full set.
-# The extra index gives the CPU-only torch wheel on Linux (CI, Streamlit Community Cloud)
-# instead of the multi-GB CUDA build; macOS gets the same version from either index.
-# Install with pip: pip install -r requirements.txt
---extra-index-url https://download.pytorch.org/whl/cpu
+# torch: on Linux (CI, Streamlit Community Cloud) the CPU-only wheel is pinned by URL, because PyPI's Linux
+# wheel pulls in about 2.5 GB of CUDA packages. A plain URL works with both pip and uv; an extra index does not.
+# Elsewhere (macOS) the normal PyPI wheel is used. Install with pip: pip install -r requirements.txt
 numpy==2.5.5
 pandas==2.3.3
-torch==2.15.0
+torch @ https://download.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+torch==2.15.0 ; sys_platform != "linux" or platform_machine != "x86_64"
 scipy==1.17.1
 yfinance==1.8.0
 streamlit==1.67.0
