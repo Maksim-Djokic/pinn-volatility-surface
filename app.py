@@ -111,16 +111,20 @@ def dupire_grid(model_key: str, n: int = 70):
 
 
 @st.cache_data
-def slice_figure(m_lo: float, m_hi: float) -> go.Figure:
+def slice_figure(m_lo: float, m_hi: float, narrow: bool = False) -> go.Figure:
     """Price, convexity and implied vol of the three seed-42 models, one Plotly frame per maturity.
 
     Built once and cached. Frames sit on an even grid plus the 19 real expiries; quotes are drawn only
     on an expiry's own frame, so they are never compared with curves at a different maturity.
     Frames merge into the existing traces, so after the first draw they carry only y values.
+    On a phone (narrow) the three panels stack instead of sitting side by side.
     """
-    SLICE_H, SLICE_T, SLICE_B = 655, 112, 135  # px; controls stack above the panels, legend sits below the axis title
-    PLOT_H = SLICE_H - SLICE_T - SLICE_B
+    SLICE_T, SLICE_B = 112, (150 if narrow else 135)  # px; controls stack above the panels, legend sits below the axis title
     STRIP = 36  # px, the two-line counts strip
+    PANEL_H, GAP_PX = 190, 64  # phone only: height of one stacked panel, gap that holds its title and tick labels
+    PLOT_H = STRIP + 3 * PANEL_H + 3 * GAP_PX if narrow else 408
+    SLICE_H = SLICE_T + PLOT_H + SLICE_B
+    pos = (lambda p: (p + 1, 1)) if narrow else (lambda p: (2, p))  # panel 1..3 -> (row, col)
     expiries = np.sort(df_market["T"].round(6).unique())
     T_grid = np.unique(np.concatenate([np.linspace(T_LO, T_HI, N_SLICE_T), expiries]))
     m = np.linspace(m_lo, m_hi, N_SLICE_M)
@@ -170,10 +174,14 @@ def slice_figure(m_lo: float, m_hi: float) -> go.Figure:
     BADGES = {k: (short, NETS[k][1]) for k, short in (("Hard", "Hard"), ("PINN", "Penalized"), ("Baseline", "Baseline"))}
     i0 = int(np.argmin(np.abs(T_grid - expiries[np.argmin(np.abs(expiries - 0.45))])))  # an expiry, so quotes show
     # row 1 is a thin strip for the per-model counts, row 2 holds the three panels (titles sit in the gap)
-    gap = 40 / PLOT_H
-    fig = make_subplots(rows=2, cols=3, horizontal_spacing=0.07, vertical_spacing=gap,
-                        row_heights=[STRIP, PLOT_H * (1 - gap) - STRIP], specs=[[dict(colspan=3), None, None], [{}, {}, {}]],
-                        subplot_titles=("", "Price c = C/S₀", "Convexity ∂²c/∂m²", "Implied vol."))
+    gap = (GAP_PX if narrow else 40) / PLOT_H
+    titles = ("", "Price c = C/S₀", "Convexity ∂²c/∂m²", "Implied vol.")
+    if narrow:
+        fig = make_subplots(rows=4, cols=1, vertical_spacing=gap, row_heights=[STRIP] + [PANEL_H] * 3, subplot_titles=titles)
+    else:
+        fig = make_subplots(rows=2, cols=3, horizontal_spacing=0.07, vertical_spacing=gap,
+                            row_heights=[STRIP, PLOT_H * (1 - gap) - STRIP], specs=[[dict(colspan=3), None, None], [{}, {}, {}]],
+                            subplot_titles=titles)
     quote_marker = dict(size=6, color=INK, opacity=0.45)
     specs = [(dict(mode="markers", name="Market quotes", marker=quote_marker), 1),
              (dict(mode="lines", name="Price lower bound", line=dict(color=MUTED, width=1, dash="dot")), 1),
@@ -186,13 +194,15 @@ def slice_figure(m_lo: float, m_hi: float) -> go.Figure:
                   (dict(mode="lines", showlegend=False, line=line), 3)]
     for trace, (kw, col) in zip(frame_data(i0, with_x=True), specs):
         trace.update(**kw, hoverinfo="skip")
-        fig.add_trace(trace, 1 if kw["mode"] == "text" else 2, col)
+        fig.add_trace(trace, *((1, 1) if kw["mode"] == "text" else pos(col)))
     fig.frames = [go.Frame(name=str(i), data=frame_data(i)) for i in range(len(T_grid))]
-    fig.add_hline(y=0, line=dict(color=INK, width=0.8), row=2, col=2)
-    for col, rng in enumerate(y_ranges, start=1):
-        fig.update_yaxes(range=rng, row=2, col=col)
-    fig.update_yaxes(tickformat=".0%", row=2, col=3)
-    fig.update_xaxes(title_text="m = K/S₀", fixedrange=True, range=[m[0], m[-1]])
+    fig.add_hline(y=0, line=dict(color=INK, width=0.8), row=pos(2)[0], col=pos(2)[1])
+    for p, rng in enumerate(y_ranges, start=1):
+        fig.update_yaxes(range=rng, row=pos(p)[0], col=pos(p)[1])
+    fig.update_yaxes(tickformat=".0%", row=pos(3)[0], col=pos(3)[1])
+    fig.update_xaxes(fixedrange=True, range=[m[0], m[-1]])
+    for p in ((3,) if narrow else (1, 2, 3)):  # stacked panels share m, so only the bottom one gets the axis title
+        fig.update_xaxes(title_text="m = K/S₀", row=pos(p)[0], col=pos(p)[1])
     fig.update_yaxes(fixedrange=True)
     fig.update_xaxes(visible=False, range=[0, 1], row=1, col=1)  # the counts strip: no ticks, no title
     fig.update_yaxes(visible=False, range=[0, 1], row=1, col=1)
@@ -230,6 +240,15 @@ def style(fig, height):
     fig.update_xaxes(gridcolor=GRID_C, zeroline=False, linecolor="#C9C5BC", ticks="outside", tickcolor="#C9C5BC")
     fig.update_yaxes(gridcolor=GRID_C, zeroline=False, linecolor="#C9C5BC", ticks="outside", tickcolor="#C9C5BC")
     return fig
+
+
+def on_phone() -> bool:
+    """Phones get stacked panels; there is no viewport width on the server, so go by the browser's user agent."""
+    ua = st.context.headers.get("User-Agent", "")
+    return any(k in ua for k in ("Mobi", "iPhone", "Android"))
+
+
+PHONE = on_phone()
 
 
 def prose(text, caption=False):
@@ -450,7 +469,7 @@ with tab_slice:
         )
     wide = st.toggle(f"Wide strikes, m {WIDE_M_RANGE[0]}–{WIDE_M_RANGE[1]}",
                      help="Extend the strike range beyond the quotes. Out there the surface is pure extrapolation.")
-    st.plotly_chart(slice_figure(*(WIDE_M_RANGE if wide else (M_LO, M_HI))), width="stretch", config=PLOT_2D)
+    st.plotly_chart(slice_figure(*(WIDE_M_RANGE if wide else (M_LO, M_HI)), narrow=PHONE), width="stretch", config=PLOT_2D)
     prose(caption=True, text=
         "Market quotes appear on the 19 expiry dates, against curves at exactly that maturity. "
         "**The hard floor's density dips at the forward** (m ≈ e^((r−q)T), just above 1): its smoothed price floor "
@@ -470,8 +489,11 @@ with tab_dupire:
     st.subheader("Dupire local volatility", anchor=False)
     st.latex(r"\sigma_{\mathrm{loc}}^2(T, m) = \frac{2\left(\partial_T c + q\,c + (r - q)\, m\, \partial_m c\right)}"
              r"{m^2\, \partial_{mm} c}")
-    fig_d = make_subplots(rows=1, cols=3, shared_yaxes=True, horizontal_spacing=0.03,
-                          subplot_titles=[v[0] for v in NETS.values()])
+    if PHONE:  # one panel per row, a single colour bar on the right
+        fig_d = make_subplots(rows=3, cols=1, vertical_spacing=0.08, subplot_titles=[v[0] for v in NETS.values()])
+    else:
+        fig_d = make_subplots(rows=1, cols=3, shared_yaxes=True, horizontal_spacing=0.03,
+                              subplot_titles=[v[0] for v in NETS.values()])
     stats = {}
     for col, key in enumerate(NETS, start=1):
         T_mesh, m_mesh, sig = dupire_grid(key)
@@ -482,12 +504,13 @@ with tab_dupire:
             x=m_mesh[:, 0], y=T_mesh[0], z=sig.T, zmin=0, zmax=SIGMA_COLOR_MAX, colorscale="Cividis",
             showscale=col == 1, colorbar=dict(title="σ_loc", tickformat=".0%", thickness=12, len=0.9),
             hovertemplate="m %{x:.3f}<br>T %{y:.2f} y<br>σ_loc %{z:.1%}<extra></extra>",
-        ), 1, col)
-    fig_d.update_xaxes(title_text="m = K/S₀", fixedrange=True, showgrid=False)
+        ), *((col, 1) if PHONE else (1, col)))
+    fig_d.update_xaxes(fixedrange=True, showgrid=False)
+    fig_d.update_xaxes(title_text="m = K/S₀", row=3 if PHONE else None, col=None)
     fig_d.update_yaxes(fixedrange=True, showgrid=False)
-    fig_d.update_yaxes(title_text="T (years)", row=1, col=1)
+    fig_d.update_yaxes(title_text="T (years)", row=2 if PHONE else 1, col=1)
     fig_d.update_annotations(font=dict(size=13, family=FONT))
-    st.plotly_chart(style(fig_d, 480), width="stretch", config=PLOT_2D)
+    st.plotly_chart(style(fig_d, 860 if PHONE else 480), width="stretch", config=PLOT_2D)
     prose(caption=True, text=
         f"Blank cells are where local vol is undefined: the numerator is not positive (calendar arbitrage) or the "
         f"density is at or below 1e-6. They are masked, not clipped or smoothed. Defined on "
@@ -504,28 +527,33 @@ with tab_dupire:
 with tab_errors:
     st.subheader("Where each model misses", anchor=False)
     quotes, errs = heldout_errors()
-    fig_e = make_subplots(rows=1, cols=len(errs), shared_yaxes=True, horizontal_spacing=0.025,
-                          subplot_titles=list(errs))
+    if PHONE:
+        fig_e = make_subplots(rows=len(errs), cols=1, vertical_spacing=0.05, subplot_titles=list(errs))
+    else:
+        fig_e = make_subplots(rows=1, cols=len(errs), shared_yaxes=True, horizontal_spacing=0.025,
+                              subplot_titles=list(errs))
     for col, (name, e) in enumerate(errs.items(), start=1):
         ok = np.isfinite(e)
         fig_e.add_trace(go.Scatter(
             x=quotes["moneyness"][ok], y=quotes["T"][ok], mode="markers", showlegend=False,
             marker=dict(size=6, color=e[ok], cmin=-5, cmax=5, line=dict(width=0),
                         colorscale=[[0, BASE_C], [0.5, "#EFEDE7"], [1, PINN_C]],
-                        showscale=col == 1, colorbar=dict(title="model − market<br>(vol pts)", thickness=12, len=0.9)),
+                        showscale=col == 1, colorbar=dict(title="model −<br>market<br>(vol pts)" if PHONE else "model − market<br>(vol pts)",
+                                      thickness=12, len=0.9)),
             hovertemplate="m %{x:.3f}<br>T %{y:.2f} y<br>error %{marker.color:.2f} vol pts<extra></extra>",
-        ), 1, col)
+        ), *((col, 1) if PHONE else (1, col)))
         if (~ok).any():
             fig_e.add_trace(go.Scatter(
                 x=quotes["moneyness"][~ok], y=quotes["T"][~ok], mode="markers", showlegend=col == 2,
                 name="No implied vol (price at or below intrinsic)",
                 marker=dict(symbol="x-thin", size=6, line=dict(width=1, color=MUTED)), hoverinfo="skip",
-            ), 1, col)
-    fig_e.update_xaxes(title_text="m = K/S₀", fixedrange=True)
+            ), *((col, 1) if PHONE else (1, col)))
+    fig_e.update_xaxes(fixedrange=True)
+    fig_e.update_xaxes(title_text="m = K/S₀", row=len(errs) if PHONE else None, col=None)
     fig_e.update_yaxes(fixedrange=True, type="log", tickvals=[0.02, 0.05, 0.1, 0.25, 0.5, 1])
-    fig_e.update_yaxes(title_text="T (years, log scale)", row=1, col=1)
+    fig_e.update_yaxes(title_text="T (years, log scale)", row=2 if PHONE else 1, col=1)
     fig_e.update_annotations(font=dict(size=13, family=FONT))
-    style(fig_e, 500)
+    style(fig_e, 1250 if PHONE else 500)
     fig_e.update_layout(margin=dict(b=90))  # room for the axis title plus the one-line legend pinned to the bottom
     st.plotly_chart(fig_e, width="stretch", config=PLOT_2D)
     prose(caption=True, text=
